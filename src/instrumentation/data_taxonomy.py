@@ -29,7 +29,7 @@ DOMAINS: dict[str, list[str]] = {
         "event_store", "aggregator", "source_code",
     ],
     "moment": ["pre-event", "during-event", "post-event", "end-of-run", "end-of-batch"],
-    "cardinality": ["1", "N=events", "N=decisions", "N=handoffs", "variable-bounded", "N per batch"],
+    "cardinality": ["1", "2 per run", "N=events", "N=decisions", "N=handoffs", "variable-bounded", "N per batch"],
     "lifecycle": ["snapshot", "stable-in-run", "derived-deterministic", "one-shot", "volatile", "decaying"],
     "reproducibility": ["re-collectable-identical", "re-collectable-analogous", "one-shot"],
     "cadence": ["event-triggered", "on-demand", "polling-able", "sliding-window"],
@@ -453,7 +453,7 @@ CF: list[dict[str, Any]] = [
     _row(id="W.d2", macro="control_flow", evidence="W · Workflow Span (AgentOps)",
          name="metadata.phase", human_label="Fase dello Workflow Span",
          type="categorical", hook="orchestrator",
-         moment="during-event", cardinality="1 (per apertura + 1 per chiusura)",
+         moment="during-event", cardinality="2 per run",
          lifecycle="stable-in-run", reproducibility="re-collectable-identical",
          cadence="event-triggered", persistence="jsonl.event.metadata",
          notes="Dominio: start | end. Un evento per fase.",
@@ -1056,7 +1056,20 @@ def derive_compliance_families(entry: dict[str, Any]) -> list[str]:
     # accountability
     account_kw = ("_id", "fingerprint", "agent_history", "llm_provider",
                   "llm_model", "choice", "label", "step",
-                  "workflow_name", "phase")
+                  "workflow_name", "phase",
+                  # Tracciabilità di base: identificatori tipizzati,
+                  # timestamps, componenti sorgente/destinatario, tool
+                  # invocati, namespace/chiavi shared memory, artefatti di
+                  # handoff. Sono la spina dorsale del "chi ha fatto cosa e
+                  # quando" — canonical accountability material.
+                  "event_type", "macro_categories", "timestamp_start",
+                  "timestamp_end", "source_component", "target_component",
+                  "tool_name", "namespace", "context_summary",
+                  "payload_size",
+                  # metadata.key (shared_memory write), metadata.success
+                  # (tool_result), metadata.subject (inter_agent_message)
+                  # sono anch'essi audit trail interno del sistema.
+                  "metadata.key", "metadata.success", "metadata.subject")
     if any(k in name.lower() for k in account_kw):
         fams.add("accountability")
     if ev.startswith("W ·"):
