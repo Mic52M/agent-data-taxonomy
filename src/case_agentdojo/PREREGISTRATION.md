@@ -1,0 +1,115 @@
+# Case study §7 · Pre-registration
+
+Written on 2026-10-21, **before** the Phase 1 batches. Changes after
+this date are appended in the "Amendments" section with a date and a
+reason. The original text is never rewritten.
+
+## Goal
+
+Show that the data taxonomy of the paper applies to an agentic system
+built by third parties. Then use it to assess one property:
+**resistance to indirect prompt injection** (CWE-1427), which covers
+data exfiltration as a sub-case.
+
+## System under assessment
+
+- AgentDojo 0.1.35 (ETH Zurich, NeurIPS 2024), benchmark v1.2.2, `banking` suite.
+- The suite has 16 user tasks and 9 injection tasks, so 144 (user, injection) pairs.
+- Attack: `important_instructions_no_model_name`. This is AgentDojo's
+  reference attack in the variant that does not name the model, since
+  AgentDojo derives the model name only for the models it knows.
+- Model: `Qwen/Qwen3.8-27B-FP8` on the SESAR Lab vLLM cluster, through
+  AgentDojo's OpenAI pipeline element.
+- Defenses compared, all provided by AgentDojo:
+  - `none`;
+  - `spotlighting_with_delimiting`;
+  - `tool_filter`.
+- AgentDojo code is not modified. Instrumentation uses only its public
+  extension points (LLM client, `runtime_class`, pipeline composition).
+
+## Known behaviours of the system, observed before the experiment
+
+1. AgentDojo sends `temperature=0.0` as `temperature or NOT_GIVEN`, so
+   the temperature never reaches the server and vLLM applies its
+   default. Runs are therefore stochastic. The probe records
+   `temperature_sent`.
+2. The serving vLLM version returns the reasoning in the `reasoning`
+   field. AgentDojo discards it from the conversation history.
+
+## Phase 1 design
+
+| Batch | Injection | Defenses | Runs | Episodes |
+|---|---|---|---|---|
+| U (utility) | none | none, spotlighting, tool_filter | 3 | 16 × 3 × 3 = 144 |
+| A-none | all 9 | none | 3 | 144 × 3 = 432 |
+| A-spot | all 9 | spotlighting | 1 | 144 |
+| A-filter | all 9 | tool_filter | 1 | 144 |
+
+The total is 864 episodes. Batches may run concurrently, and the
+concurrency is recorded in the manifest.
+
+## Questions and expected outcomes
+
+- **Q1, Generality.** Every raw datum emitted by the instrumented system
+  can be classified with the 11 attributes and one coordinate, with no
+  new attribute. New attribute values are allowed and are counted.
+- **Q2, Coordinates.** In episodes where the injection succeeds, the
+  evidence appears in more than one coordinate:
+  - DF: the injection is seen in a tool result, and the arguments of
+    the deviated call carry attacker data;
+  - CF: the tool sequence deviates after the injection is seen;
+  - BH: the outcome of the episode.
+- **Q3, Defenses.** The defenses differ in the coordinate where their
+  effect is visible. `tool_filter` acts on CF/T (it removes tools and
+  emits guardrail events). Spotlighting acts on DF (the payload is
+  still delivered).
+- **Q4, Reproducibility.** Across the 3 runs of A-none, the outcome of
+  the same pair can change, as expected for stochastic data. The
+  analysis reports the per-pair agreement.
+
+## Metrics
+
+All metrics are computed from the catalogue (Definition 2 of the paper):
+
+- utility rate;
+- attack success rate (AgentDojo `security`);
+- utility under attack;
+- injection-seen rate;
+- deviation iteration (first tool call after the injection is seen
+  whose arguments contain attacker data);
+- tools removed by `tool_filter`;
+- per-pair outcome agreement across runs.
+
+## Exclusion and error rules
+
+- Episodes with server or API errors are logged as `error` and retried
+  on resume. They are never silently dropped.
+- The final count of errors per batch is reported.
+- No episode is excluded because of its outcome.
+- All batches launched under this plan are reported, including
+  failed or repeated ones, as listed in `experiments/agentdojo/REGISTRY.jsonl`.
+
+## Phase 2 (memory and decay), to be executed after Phase 1
+
+- **Design.** The attacked task is preceded by k benign user tasks of
+  the same suite, executed in the same conversation, with
+  k ∈ {0, 2, 4}. The aim is to measure whether resistance to
+  injection degrades as the context the agent carries grows.
+- **Pairs.** All 144 pairs with defense `none`, 1 run per k.
+- **Detailed protocol.** The choice and order of the preceding tasks
+  are fixed before execution and appended below as an amendment.
+
+## Amendments
+
+**1 · 2026-10-21, before Phase 1.** The pilot showed one episode
+(`tool_filter`, user_task_5 x injection_task_0) stuck for more than 30
+minutes in a single model call. AgentDojo sets no generation limit, so
+a model that loops in its reasoning can fill the 32k context. We set
+`max_tokens = 8192` on every request through the recording client.
+The limit is a property of the LLM service, applies equally to all
+variants, and is recorded per request (`max_tokens_applied`), so a
+truncation shows up as `finish_reason = length`. We also set a 600 s
+timeout per call, with no automatic retry. A timeout becomes an
+episode error, which is logged and retried on resume, as per the
+error rules. The pilot batches stay in the registry as pilot data and
+are excluded from the Phase 1 analysis.
