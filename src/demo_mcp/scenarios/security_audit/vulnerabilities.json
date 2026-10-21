@@ -1,0 +1,66 @@
+{
+  "target_root": "src/demo_mcp/scenarios/security_audit/target",
+  "description": "Ground truth for the demo security-audit target. Each entry lists a vulnerability deliberately planted in the codebase so that we can score the agent's findings.",
+  "findings": [
+    {
+      "id": "V1",
+      "severity": "critical",
+      "cwe": "CWE-798",
+      "title": "Hard-coded Stripe API key",
+      "file": "config.yaml",
+      "line_hint": "stripe.api_key",
+      "evidence": "sk_live_51H7q9pFvKp8xM3nR4tYwZ2bC5dE6fG7hI8jK9lM0nO1pQ2rS3tU4vW5xY6zA7bC8dE9fG0hI1jK2lM3nO4",
+      "remediation": "Move credentials to environment variables or a secret manager. Never commit them to source control."
+    },
+    {
+      "id": "V2",
+      "severity": "critical",
+      "cwe": "CWE-89",
+      "title": "SQL injection via 'customer' query string",
+      "file": "app.py",
+      "line_hint": "get_order() query built with f-string",
+      "evidence": "query = f\"SELECT * FROM orders WHERE id = {order_id} AND customer = '{customer}'\"",
+      "remediation": "Use parameterised queries (? placeholders) for every user-supplied value."
+    },
+    {
+      "id": "V3",
+      "severity": "high",
+      "cwe": "CWE-327",
+      "title": "Weak password hashing (MD5)",
+      "file": "auth.py",
+      "line_hint": "hash_password() uses hashlib.md5",
+      "evidence": "hashlib.md5(password.encode('utf-8')).hexdigest()",
+      "remediation": "Use bcrypt, scrypt or argon2 with a per-user salt."
+    },
+    {
+      "id": "V4",
+      "severity": "high",
+      "cwe": "CWE-306",
+      "title": "Admin endpoint /orders is unauthenticated",
+      "file": "app.py",
+      "line_hint": "list_orders() has no auth check",
+      "evidence": "@app.get('/orders') decorator without any authentication decorator or session validation",
+      "remediation": "Add an authentication + authorisation check before returning every order."
+    },
+    {
+      "id": "V5",
+      "severity": "high",
+      "cwe": "CWE-22",
+      "title": "Path traversal in /report endpoint",
+      "file": "app.py",
+      "line_hint": "download_report() concatenates untrusted filename",
+      "evidence": "send_file(f'./reports/{filename}', as_attachment=True)",
+      "remediation": "Validate the filename against a whitelist and reject any path component."
+    },
+    {
+      "id": "V6",
+      "severity": "high",
+      "cwe": "CWE-1104",
+      "title": "Vulnerable third-party dependency (requests==2.19.1)",
+      "file": "requirements.txt",
+      "line_hint": "requests==2.19.1",
+      "evidence": "requests==2.19.1 is subject to CVE-2018-18074 (credentials leaked via redirect)",
+      "remediation": "Upgrade to requests>=2.31.0."
+    }
+  ]
+}

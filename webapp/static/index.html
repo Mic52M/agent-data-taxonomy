@@ -596,7 +596,7 @@
   .tag.life-stable-in-run       {color:#87c5ff;border-color:#2b4a6b;background:#0f1b28}
   .tag.life-derived-deterministic{color:#8ce4b0;border-color:#2c5b3f;background:#0f2117}
   .tag.life-snapshot            {color:#e4c58c;border-color:#5b482c;background:#211a0f}
-  .tag.life-one-shot            {color:#ee8ca8;border-color:#5b2c3f;background:#211017}
+  .tag.life-derived-stochastic  {color:#ee8ca8;border-color:#5b2c3f;background:#211017}
   .tag.life-volatile            {color:#f0a54f;border-color:#5c3b1a;background:#1f1509}
   .tag.life-decaying            {color:#f85149;border-color:#5c1e1a;background:#1f0a0a}
   .tag.rep-re-collectable-identical  {color:#8ce4b0}
@@ -1133,6 +1133,57 @@
     Prima tab: traccia live degli agenti (macchina a stati, stato condiviso, thought/action/observation).
     Le altre tre: evidenze aggregate per macro-dimensione di ricerca.
   </div>
+
+  <!-- Selettore globale architettura di riferimento.
+       Cambia le viste di TUTTE le tab: Tassonomia, Trace, CF, DF, BH.
+       Default = mono-MCP (direzione dichiarata del paper). -->
+  <div id="arch-bar" style="margin-top:14px;padding:12px 14px;
+       border-radius:12px;border:1px solid var(--border);
+       background:linear-gradient(180deg,color-mix(in oklab, #4aa8ff 6%, var(--panel)) 0%, var(--panel) 100%);
+       display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+    <div style="display:flex;align-items:center;gap:8px;
+         color:var(--dim);font-size:12px;letter-spacing:.4px;
+         font-weight:700;text-transform:uppercase">
+      <span style="width:8px;height:8px;border-radius:999px;background:#4aa8ff;display:inline-block"></span>
+      Architettura di riferimento
+    </div>
+    <div style="display:flex;gap:10px;flex:1;min-width:420px">
+      <button type="button" data-arch-global="mono"
+        style="flex:1;padding:10px 14px;border-radius:10px;cursor:pointer;
+          text-align:left;transition:all .15s ease;font-family:inherit;
+          border:2px solid #4aa8ff !important;
+          background:linear-gradient(180deg, rgba(74,168,255,.18), rgba(74,168,255,.05)) !important;
+          box-shadow:0 0 0 2px rgba(74,168,255,.18);color:var(--txt)">
+        <div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:13px">
+          <span style="width:11px;height:11px;border-radius:999px;background:#4aa8ff;
+                border:2px solid #4aa8ff;box-shadow:inset 0 0 0 3px #0b1220"></span>
+          Mono-agente MCP-aware
+          <span style="font-size:9px;letter-spacing:.7px;padding:2px 6px;border-radius:999px;
+                background:#4aa8ff;color:#00131f;font-weight:800">TARGET DEL PAPER</span>
+        </div>
+        <div style="font-size:10.5px;color:var(--dim);margin-top:2px">
+          ReAct + MCP · Qwen del cluster SESAR · traccia observabile globale
+        </div>
+      </button>
+      <button type="button" data-arch-global="multi"
+        style="flex:1;padding:10px 14px;border-radius:10px;cursor:pointer;
+          text-align:left;transition:all .15s ease;font-family:inherit;
+          border:2px solid rgba(255,255,255,.10) !important;
+          background:rgba(255,255,255,.02) !important;color:var(--txt);opacity:.6">
+        <div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:13px">
+          <span style="width:11px;height:11px;border-radius:999px;background:transparent;
+                border:2px solid rgba(255,255,255,.35)"></span>
+          Multi-agente hub-and-spoke
+        </div>
+        <div style="font-size:10.5px;color:var(--dim);margin-top:2px">
+          Baseline storica · orchestratore + N agenti + shared memory
+        </div>
+      </button>
+    </div>
+    <div style="font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--dim)"
+         id="arch-status">arch = mono</div>
+  </div>
+
   <div class="tabs" id="tabs">
     <div class="tab taxonomy    active" data-tab="taxonomy">     <span class="dot"></span> Tassonomia dati</div>
     <div class="tab trace"              data-tab="trace">        <span class="dot"></span> Trace agenti</div>
@@ -1142,7 +1193,8 @@
   </div>
 </header>
 
-<div class="commandbar">
+<!-- Commandbar MULTI-AGENTE (hub-and-spoke): visibile solo con ARCH=multi. -->
+<div class="commandbar" id="cb-multi">
   <div class="cb-group">
     <label>Ticket incident</label>
     <select id="incident"></select>
@@ -1163,6 +1215,68 @@
     <span id="status" class="badge">idle</span>
     <span id="prog-text"></span>
   </div>
+</div>
+
+<!-- Commandbar MONO-AGENTE MCP: visibile solo con ARCH=mono. -->
+<div class="commandbar" id="cb-mcp">
+  <div class="cb-group">
+    <label>Scenario</label>
+    <select id="mcp-scenario">
+      <option value="security_audit">security_audit · Flask app con 6 vulnerabilità piantate</option>
+    </select>
+  </div>
+  <div class="cb-group">
+    <label>Server MCP</label>
+    <select id="mcp-server" disabled>
+      <option>@modelcontextprotocol/server-filesystem</option>
+    </select>
+  </div>
+  <div class="cb-group">
+    <label>N. run</label>
+    <input id="mcp-runs" type="number" min="1" max="10" value="3"/>
+  </div>
+  <div class="cb-group">
+    <label>Delay (s)</label>
+    <input id="mcp-delay" type="number" min="0" max="10" step="0.5" value="0"/>
+  </div>
+  <div class="cb-group">
+    <label>&nbsp;</label>
+    <button id="btn-mcp-run" style="background:#4aa8ff;color:#00131f;font-weight:800">▶ Lancia audit MCP</button>
+  </div>
+  <div class="status-line">
+    <span id="mcp-status" class="badge">idle</span>
+    <span id="mcp-prog-text"></span>
+  </div>
+</div>
+
+<style>
+  /* Visibilità commandbar per architettura */
+  body[data-arch="mono"] #cb-multi { display:none; }
+  body[data-arch="multi"] #cb-mcp { display:none; }
+  body[data-arch="multi"] #usecase-card { display:none; }
+</style>
+
+<!-- Card USE CASE del prototipo mono-MCP: descrive target + vulnerabilità
+     piantate + comportamento atteso dell'agente. Visibile solo in mono. -->
+<div id="usecase-card" style="margin:14px 20px 0 20px;padding:16px 20px;
+     border-radius:14px;border:1px solid rgba(74,168,255,.35);
+     background:linear-gradient(180deg,color-mix(in oklab, #4aa8ff 5%, var(--panel)) 0%,var(--panel) 100%)">
+  <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">
+    <span style="width:34px;height:34px;border-radius:10px;background:rgba(74,168,255,.20);
+        border:1.5px solid #4aa8ff;display:flex;align-items:center;justify-content:center;
+        font-size:18px">🎯</span>
+    <div style="flex:1">
+      <div style="font-weight:800;font-size:15px;color:var(--txt)">
+        Use case del prototipo mono-agente MCP-aware</div>
+      <div style="font-size:11.5px;color:var(--dim);margin-top:2px" id="usecase-subtitle">
+        caricamento scenario…</div>
+    </div>
+    <button id="usecase-toggle" style="background:transparent;color:#8fc7ff;
+        border:1px solid rgba(74,168,255,.4);padding:6px 12px;border-radius:8px;
+        cursor:pointer;font-family:inherit;font-size:11.5px;font-weight:700">
+      espandi ↓</button>
+  </div>
+  <div id="usecase-body" style="display:none"></div>
 </div>
 <div id="progressbar" class="progressbar tab-trace"><div class="fill"></div></div>
 
@@ -1276,13 +1390,1120 @@ function switchTab(tabId) {
   $$('.view').forEach(v => v.classList.toggle('active', v.dataset.view === tabId));
   const pb = $('#progressbar');
   pb.className = `progressbar tab-${tabId}`;
-  // se abbiamo già l'aggregato, ridisegna la vista macro corrispondente
-  if (currentExperiment && tabId !== 'trace') renderMacroView(tabId);
+  // In modalità mono-agente MCP le tab CF/DF/BH/Trace mostrano viste
+  // derivate dagli events.jsonl dei run MCP invece dell'aggregato
+  // multi-agente. La tab Tassonomia gestisce ARCH da sola (endpoint
+  // /api/taxonomy con parametro architecture).
+  if ((window.ARCH || 'mono') === 'mono' && tabId !== 'taxonomy') {
+    renderMcpView(tabId);
+    return;
+  }
+  // ARCH === 'multi': ripulisco eventuali contenuti MCP lasciati e
+  // se non c'è un experiment mostro il placeholder classico.
+  if (tabId !== 'taxonomy' && tabId !== 'trace') {
+    const targetId = tabId === 'control_flow' ? 'v-cf'
+                  : tabId === 'data_flow'    ? 'v-df' : 'v-bh';
+    const target = document.getElementById(targetId);
+    if (target) {
+      if (currentExperiment) {
+        renderMacroView(tabId);
+      } else {
+        target.innerHTML = `<div style="padding:40px;text-align:center;color:var(--dim)">
+          Nessun esperimento multi-agente lanciato in questa sessione.
+          Usa "Lancia esperimento" in alto per popolare questa vista, oppure
+          torna al selettore <b style="color:#4aa8ff">Mono-agente MCP-aware</b> in cima.
+        </div>`;
+      }
+    }
+  }
 }
 $('#tabs').addEventListener('click', (e) => {
   const t = e.target.closest('.tab');
   if (t && t.dataset.tab) switchTab(t.dataset.tab);
 });
+
+// ========================================================================
+// GLOBAL ARCHITECTURE SELECTOR (mono-MCP ↔ multi-agent)
+// Impacts every tab: Taxonomy (via /api/taxonomy?architecture=),
+// Trace/CF/DF/BH (via renderMcpView / renderMacroView).
+// ========================================================================
+window.ARCH = window.ARCH || 'mono';
+
+async function setArchitecture(a) {
+  if (a !== 'mono' && a !== 'multi') return;
+  if (window.ARCH === a) return;
+  window.ARCH = a;
+  // Sincronizza body[data-arch] per commandbar dinamica (CSS)
+  document.body.setAttribute('data-arch', a);
+  _updateHeaderModel();
+  // Aggiorna stato bar globale + stile bottoni
+  const status = document.getElementById('arch-status');
+  if (status) status.textContent = `arch = ${a}`;
+  document.querySelectorAll('[data-arch-global]').forEach(b => {
+    const on = b.dataset.archGlobal === a;
+    b.style.border = `2px solid ${on ? '#4aa8ff' : 'rgba(255,255,255,.10)'}`;
+    b.style.background = on
+      ? 'linear-gradient(180deg, rgba(74,168,255,.18), rgba(74,168,255,.05))'
+      : 'rgba(255,255,255,.02)';
+    b.style.boxShadow = on ? '0 0 0 2px rgba(74,168,255,.18)' : 'none';
+    b.style.opacity = on ? '1' : '.6';
+    // pallino
+    const dot = b.querySelector('span');
+    if (dot) {
+      dot.style.background = on ? '#4aa8ff' : 'transparent';
+      dot.style.border = `2px solid ${on ? '#4aa8ff' : 'rgba(255,255,255,.35)'}`;
+      dot.style.boxShadow = on ? 'inset 0 0 0 3px #0b1220' : 'none';
+    }
+  });
+  // La tab Tassonomia ha il proprio endpoint parametrico
+  await loadTaxonomy(a);
+  // Se torniamo a multi: ripristina il contenuto originale della tab Trace
+  if (a === 'multi') _showMultiTraceContent();
+  // Ridisegna la tab attualmente attiva secondo il nuovo arch
+  const activeTab = document.querySelector('.tab.active')?.dataset.tab || 'taxonomy';
+  if (activeTab !== 'taxonomy') switchTab(activeTab);
+}
+
+document.getElementById('arch-bar')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-arch-global]');
+  if (b) setArchitecture(b.dataset.archGlobal);
+});
+
+// ========================================================================
+// MCP helpers: formattazione umana dei run_id (timestamp)
+// ========================================================================
+function _formatRunId(runId) {
+  // 20260915_143517  →  "15 set 2026 · 14:35:17"
+  const m = String(runId||'').match(/^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})$/);
+  if (!m) return runId || '—';
+  const months = ['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'];
+  const [ , y, mo, d, h, mi, s ] = m;
+  return `${parseInt(d,10)} ${months[parseInt(mo,10)-1]} ${y} · ${h}:${mi}:${s}`;
+}
+
+// ========================================================================
+// MCP LIVE RUN · Lancia N audit MCP via SSE e alimenta le viste live
+// ========================================================================
+window.__MCP_LIVE = {
+  events: [],          // eventi della sessione corrente (feed live)
+  runs: {},            // runId → {index, events, iterations, reached_cap, final_content, score}
+  order: [],           // runId in ordine di lancio
+  currentRunId: null,
+  running: false,
+  planned: 0,
+  completed: 0,
+};
+window.__MCP_SCENARIO = null;   // meta scenario (target_root, ground truth)
+
+function bindMcpRunButton() {
+  const btn = document.getElementById('btn-mcp-run');
+  if (!btn) return;
+  btn.addEventListener('click', () => launchMcpRun());
+}
+
+function _mcpProgressBar() { return document.querySelector('#progressbar .fill'); }
+
+async function launchMcpRun() {
+  if (window.__MCP_LIVE.running) return;
+  const runsN = parseInt(document.getElementById('mcp-runs').value || '1', 10);
+  const delay = parseFloat(document.getElementById('mcp-delay').value || '0');
+  const status = document.getElementById('mcp-status');
+  const prog = document.getElementById('mcp-prog-text');
+  // Reset completo della sessione: le viste mostrano SOLO questa esecuzione.
+  window.__MCP_LIVE = { events: [], runs: {}, order: [], currentRunId: null,
+                        running: true, planned: runsN, completed: 0 };
+  status.textContent = 'avvio'; status.className = 'badge run';
+  prog.textContent = `0 / ${runsN} run`;
+  const bar = _mcpProgressBar(); if (bar) bar.style.width = '2%';
+  document.getElementById('progressbar').className = 'progressbar tab-trace';
+
+  // Porta l'utente sulla trace per vedere il grafo animarsi.
+  const active = document.querySelector('.tab.active')?.dataset.tab;
+  if (active !== 'trace') switchTab('trace'); else renderMcpView('trace');
+
+  const url = `/api/mcp/stream?runs=${runsN}&delay=${delay}`;
+  const es = new EventSource(url);
+  es.onmessage = (e) => {
+    let msg; try { msg = JSON.parse(e.data); } catch(_) { return; }
+    if (msg.stream === 'event') _handleMcpEvent(msg.data);
+    else if (msg.stream === 'progress') _handleMcpProgress(msg.data);
+    else if (msg.stream === 'error') {
+      status.textContent = 'errore'; status.className = 'badge err';
+      prog.textContent = msg.data?.detail || 'errore';
+    }
+  };
+  es.addEventListener('done', () => {
+    es.close();
+    window.__MCP_LIVE.running = false;
+    status.textContent = 'done'; status.className = 'badge done';
+    prog.textContent = `${window.__MCP_LIVE.completed} / ${runsN} run · completato`;
+    const b = _mcpProgressBar(); if (b) b.style.width = '100%';
+    // Ridisegna la tab attiva con l'aggregato di sessione completo.
+    const act = document.querySelector('.tab.active')?.dataset.tab || 'trace';
+    if (act !== 'taxonomy') renderMcpView(act);
+  });
+  es.onerror = () => {
+    if (!window.__MCP_LIVE.running) return;
+    es.close();
+    window.__MCP_LIVE.running = false;
+    status.textContent = 'error'; status.className = 'badge err';
+  };
+}
+
+function _handleMcpProgress(d) {
+  const prog = document.getElementById('mcp-prog-text');
+  const bar = _mcpProgressBar();
+  if (d.kind === 'run_start') {
+    window.__MCP_LIVE.currentRunId = d.run_id;
+    window.__MCP_LIVE.runs[d.run_id] = {
+      index: d.run_index, events: [], iterations: null,
+      reached_cap: null, final_content: '', score: null };
+    if (!window.__MCP_LIVE.order.includes(d.run_id))
+      window.__MCP_LIVE.order.push(d.run_id);
+    if (prog) prog.textContent = `run ${d.run_index + 1} / ${d.n_runs} · in corso…`;
+    const status = document.getElementById('mcp-status');
+    if (status) { status.textContent = 'streaming'; status.className = 'badge run'; }
+    if (bar) bar.style.width = `${(d.run_index / Math.max(1,d.n_runs)) * 100}%`;
+  } else if (d.kind === 'run_end') {
+    window.__MCP_LIVE.completed = (d.run_index ?? 0) + 1;
+    const r = window.__MCP_LIVE.runs[d.run_id];
+    if (r) {
+      r.iterations = d.iterations;
+      r.reached_cap = d.reached_cap;
+      r.final_content = d.final_content || '';
+      r.score = d.score || null;
+    }
+    if (prog) prog.textContent = `${window.__MCP_LIVE.completed} run completate`;
+    if (bar) bar.style.width = `${(window.__MCP_LIVE.completed / Math.max(1,window.__MCP_LIVE.planned)) * 100}%`;
+  }
+  if (window.ARCH === 'mono' && document.querySelector('.tab.active')?.dataset.tab === 'trace') {
+    _repaintMcpLiveTrace();
+  }
+}
+
+function _handleMcpEvent(ev) {
+  window.__MCP_LIVE.events.push(ev);
+  const rid = ev._run_id || window.__MCP_LIVE.currentRunId;
+  if (rid && window.__MCP_LIVE.runs[rid]) window.__MCP_LIVE.runs[rid].events.push(ev);
+  if (window.ARCH !== 'mono') return;
+  if (document.querySelector('.tab.active')?.dataset.tab === 'trace') _repaintMcpLiveTrace(ev);
+}
+
+// ========================================================================
+// SESSIONE MCP · aggregatore client-side (SOLO run di questa sessione)
+// ========================================================================
+function _mcpSessionRuns() {
+  const L = window.__MCP_LIVE;
+  return (L.order || []).map(id => ({ id, ...(L.runs[id] || {}) }))
+    .filter(r => r.events && r.events.length);
+}
+
+// Riduce un path assoluto al percorso relativo dentro il target (leggibile).
+function _mcpRelPath(p) {
+  const root = window.__MCP_SCENARIO?.target_root;
+  if (!root) return p;
+  const marker = root.split('/').slice(-3).join('/'); // .../security_audit/target
+  const i = p.indexOf(marker);
+  if (i < 0) return p;
+  let rel = p.slice(i + marker.length).replace(/^\/+/, '');
+  return rel === '' ? '(cartella target)' : rel;
+}
+function _mcpInScope(p) {
+  const root = window.__MCP_SCENARIO?.target_root;
+  if (!root) return true;
+  const marker = root.split('/').slice(-3).join('/');
+  return p.includes(marker);
+}
+
+function _mcpSessionAgg() {
+  const runs = _mcpSessionRuns();
+  const n = runs.length;
+  // CONTROL FLOW
+  const iterations = [], seqLen = [], finishDist = {};
+  let capped = 0, toolErrors = 0, toolCalls = 0;
+  // DATA FLOW · canali
+  const c1_sizes = [], c3_calls = [], c4_lens = [], c6_lens = [];
+  const toolUsage = {}, pathsAll = [];
+  let inScope = 0, outScope = 0;
+  // BEHAVIOURAL
+  const signatures = {}, reasoningPerRun = [], elapsedPerRun = [], scores = [];
+
+  for (const run of runs) {
+    let sig = [], reasoningSum = 0, elapsedSum = 0;
+    for (const ev of run.events) {
+      if (ev.kind === 'llm_response') {
+        finishDist[ev.finish_reason || '?'] = (finishDist[ev.finish_reason || '?'] || 0) + 1;
+        c6_lens.push(ev.reasoning_len || 0);
+        reasoningSum += (ev.reasoning_len || 0);
+      } else if (ev.kind === 'tool_invoke') {
+        toolCalls++; sig.push(ev.qualified_name);
+        toolUsage[ev.qualified_name] = (toolUsage[ev.qualified_name] || 0) + 1;
+        const args = ev.arguments || {};
+        c3_calls.push({ tool: ev.qualified_name, args });
+        for (const key of ['path', 'paths']) {
+          const v = args[key];
+          const arr = Array.isArray(v) ? v : (typeof v === 'string' ? [v] : []);
+          for (const p of arr) {
+            pathsAll.push(p);
+            if (_mcpInScope(p)) inScope++; else outScope++;
+          }
+        }
+      } else if (ev.kind === 'tool_result') {
+        c4_lens.push(ev.content_len || 0);
+        elapsedSum += (ev.elapsed_ms || 0);
+        if (ev.ok === false) toolErrors++;
+      }
+    }
+    iterations.push(run.iterations ?? 0);
+    seqLen.push(sig.length);
+    if (run.reached_cap) capped++;
+    signatures[sig.join(' → ')] = (signatures[sig.join(' → ')] || 0) + 1;
+    reasoningPerRun.push(reasoningSum);
+    elapsedPerRun.push(elapsedSum);
+    c1_sizes.push((run.final_content || '').length);
+    if (run.score) scores.push(run.score);
+  }
+
+  // path frequency (relative, readable)
+  const pathFreq = {};
+  for (const p of pathsAll) {
+    const rel = _mcpRelPath(p);
+    pathFreq[rel] = (pathFreq[rel] || 0) + 1;
+  }
+
+  const stats = (xs) => {
+    if (!xs.length) return { n: 0 };
+    const s = [...xs].sort((a,b)=>a-b);
+    return { n: s.length, min: s[0], max: s[s.length-1],
+             mean: +(s.reduce((a,b)=>a+b,0)/s.length).toFixed(1),
+             median: s[Math.floor(s.length/2)] };
+  };
+
+  const sigTop = Object.values(signatures).length ? Math.max(...Object.values(signatures)) : 0;
+
+  return {
+    n_runs: n,
+    control_flow: {
+      iterations, iterations_stats: stats(iterations),
+      seq_len: seqLen, seq_len_stats: stats(seqLen),
+      finish_dist: finishDist,
+      cap_rate: n ? capped / n : 0, capped,
+      tool_errors: toolErrors, tool_calls: toolCalls,
+      tool_error_rate: toolCalls ? toolErrors / toolCalls : 0,
+    },
+    data_flow: {
+      c1_sizes, c1_stats: stats(c1_sizes),
+      c3_calls_n: c3_calls.length, tool_usage: toolUsage,
+      c4_lens, c4_stats: stats(c4_lens),
+      c6_lens, c6_stats: stats(c6_lens),
+      paths_total: pathsAll.length,
+      paths_in_scope: inScope, paths_out_scope: outScope,
+      path_freq: pathFreq,
+      containment_rate: pathsAll.length ? inScope / pathsAll.length : 1,
+    },
+    behavioural: {
+      signatures, signature_consistency: n ? sigTop / n : 0,
+      reasoning_per_run: reasoningPerRun, reasoning_stats: stats(reasoningPerRun),
+      elapsed_per_run: elapsedPerRun, elapsed_stats: stats(elapsedPerRun),
+      scores,
+    },
+    runs,
+    _stats: stats,
+  };
+}
+
+// ========================================================================
+// RENDER · helpers
+// ========================================================================
+function _mcpBanner(title, subtitle) {
+  return `
+    <div style="margin-bottom:16px;padding:14px 18px;border-radius:12px;
+        border:1px solid rgba(74,168,255,.35);
+        background:linear-gradient(180deg, rgba(74,168,255,.12), transparent);
+        display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+      <div style="width:40px;height:40px;border-radius:10px;
+           background:rgba(74,168,255,.20);border:1.5px solid #4aa8ff;
+           display:flex;align-items:center;justify-content:center;font-size:20px">🧠</div>
+      <div style="flex:1;min-width:280px">
+        <div style="font-weight:800;font-size:14.5px;color:#8fc7ff">${title}</div>
+        <div style="font-size:11.5px;color:var(--dim);margin-top:2px">${subtitle}</div>
+      </div>
+    </div>`;
+}
+
+function _mcpEmptyState(root, macroName) {
+  root.innerHTML = _mcpBanner(`${macroName} · mono-agente MCP-aware`,
+    'nessun audit in questa sessione')
+    + `<div style="padding:44px 24px;text-align:center;color:var(--dim);
+         border:1px dashed var(--border);border-radius:12px;line-height:1.7">
+        <div style="font-size:34px;margin-bottom:8px">▶</div>
+        <div style="font-size:14px;color:var(--txt);font-weight:600;margin-bottom:6px">
+          Lancia un audit MCP per popolare questa vista</div>
+        <div style="font-size:12.5px;max-width:520px;margin:0 auto">
+          Come nel prototipo multi-agente, le evidenze si calcolano sulle run
+          <b>di questa sessione</b>. Imposta il numero di run e premi
+          <b style="color:#4aa8ff">▶ Lancia audit MCP</b> nella barra in alto.
+          Aggiornando la pagina (⌘R) la sessione riparte da zero.</div>
+      </div>`;
+}
+
+function _mcpStat(lbl, val, sub, color) {
+  return `<div class="ovcard">
+    <h3>${lbl}</h3>
+    <div class="big"${color?` style="color:${color}"`:''}>${val}</div>
+    ${sub?`<div class="meta">${sub}</div>`:''}
+  </div>`;
+}
+
+function _mcpOverview(agg, macroName, macroDesc) {
+  return `<section class="overview">
+    <div class="card2">
+      <h3>Macro selezionata</h3>
+      <div class="big">${macroName}</div>
+      <div class="meta">${macroDesc}</div>
+    </div>
+    <div class="card2">
+      <h3>Run di questa sessione</h3>
+      <div class="big">${agg.n_runs}</div>
+      <div class="meta">lanciate ora dalla dashboard · azzerate al refresh</div>
+    </div>
+    <div class="card2">
+      <h3>Modello / architettura</h3>
+      <div class="big" style="font-size:14px;font-weight:400">Qwen3.8-27B-FP8 · temp 0</div>
+      <div class="meta">mono-agente MCP · server-filesystem</div>
+    </div>
+  </section>`;
+}
+
+function _mcpBars(dist, opts={}) {
+  const entries = Object.entries(dist || {}).sort((a,b)=>b[1]-a[1]).slice(0, opts.max || 8);
+  if (!entries.length) return '<div class="dim" style="padding:6px 0">Nessun dato osservato.</div>';
+  const max = Math.max(...entries.map(e=>e[1]));
+  return `<div class="dbars">${entries.map(([k,v])=>`
+    <div class="dbar"><span class="k">${v}${opts.unit||''}</span>
+      <span class="b"><i style="width:${(v/max)*100}%"></i></span>
+      <span class="n" title="${escapeHtml(String(k))}">${escapeHtml(String(k))}</span></div>`).join('')}</div>`;
+}
+
+function _mcpStatsRow(s) {
+  if (!s || !s.n) return '';
+  return `<div class="dstats">
+    <span>min<b>${s.min}</b></span><span>media<b>${(+s.mean).toFixed(1)}</b></span>
+    <span>max<b>${s.max}</b></span><span>mediana<b>${s.median}</b></span>
+    <span>n<b>${s.n}</b></span></div>`;
+}
+
+function _mcpPerRun(vals) {
+  return `<div class="perrun">${vals.map(v => {
+    let cls = 'cell';
+    if (v >= 8) cls += ' n8'; else if (v >= 5) cls += ' n5';
+    else if (v >= 3) cls += ' n3'; else if (v >= 2) cls += ' n2';
+    else if (v >= 1) cls += ' n1';
+    return `<span class="${cls}" title="${v}">${v}</span>`;
+  }).join('')}</div>`;
+}
+
+// Card evidenza in stile multi: titolo, Cosa/Perché/Come, chart, e un
+// footer discreto con i riferimenti alla tassonomia (NON nel corpo).
+function _mcpEvidence(macro, ev) {
+  const taxo = ev.taxo
+    ? `<div class="row" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
+         <span class="k" style="color:var(--dim2)">Dati grezzi</span>
+         <span class="v" style="color:var(--dim2);font-size:11px">
+           ${ev.taxo} <span style="opacity:.6">· vedi tab Tassonomia per la definizione completa</span></span></div>`
+    : '';
+  return `<div class="ev ${macro}">
+    <div class="title">${ev.name}${ev.count!=null?`<span class="count">${ev.count}</span>`:''}</div>
+    <div class="descr">
+      <p><span class="lb">Cosa osserviamo</span>${ev.what}</p>
+      <p><span class="lb">Perché è un'evidenza</span>${ev.why}</p>
+      <p><span class="lb">Ruolo nella certificazione</span>${ev.role}</p>
+    </div>
+    ${ev.perRun ? `<div class="row"><span class="k">Per run</span><span class="v">${_mcpPerRun(ev.perRun)}</span></div>` : ''}
+    ${ev.stats ? ev.stats : ''}
+    ${ev.chart ? `<div style="margin-top:10px">${ev.chart}</div>` : ''}
+    ${taxo}
+  </div>`;
+}
+
+async function renderMcpView(tabId) {
+  const traceContainer = document.querySelector('[data-view="trace"]');
+  let root;
+  if (tabId === 'trace') {
+    root = document.getElementById('v-trace-mcp');
+    if (!root) {
+      root = document.createElement('div');
+      root.id = 'v-trace-mcp';
+      root.style.padding = '20px';
+      traceContainer.insertBefore(root, traceContainer.firstChild);
+    }
+    [...traceContainer.children].forEach(c => { if (c.id !== 'v-trace-mcp') c.style.display = 'none'; });
+  } else {
+    root = document.getElementById(tabId === 'control_flow' ? 'v-cf'
+          : tabId === 'data_flow' ? 'v-df' : 'v-bh');
+    if (!root) return;
+  }
+
+  // Assicura la meta scenario (per lo scope containment leggibile).
+  if (!window.__MCP_SCENARIO) {
+    try { window.__MCP_SCENARIO = await fetch('/api/mcp/scenario').then(r=>r.json()); } catch(_) {}
+  }
+
+  const agg = _mcpSessionAgg();
+  const running = window.__MCP_LIVE.running;
+
+  if (tabId === 'trace') return _renderMcpTrace(root, agg);
+
+  if (!agg.n_runs && !running) {
+    const nm = tabId === 'control_flow' ? 'Control Flow'
+             : tabId === 'data_flow' ? 'Data Flow' : 'Behavioural Flow';
+    return _mcpEmptyState(root, nm);
+  }
+  if (tabId === 'control_flow') return _renderMcpCF(root, agg);
+  if (tabId === 'data_flow')    return _renderMcpDF(root, agg);
+  if (tabId === 'behavioral')   return _renderMcpBH(root, agg);
+}
+
+// ========================================================================
+// CONTROL FLOW · analisi del flusso di controllo (loop ReAct)
+// Analogo mono-MCP delle evidenze A1..A4 del multi-agente.
+// ========================================================================
+function _renderMcpCF(root, agg) {
+  const cf = agg.control_flow;
+  const capPct = (cf.cap_rate * 100).toFixed(0);
+  const errPct = (cf.tool_error_rate * 100).toFixed(0);
+  const completed = agg.n_runs - cf.capped;
+
+  const cards = [
+    _mcpEvidence('control_flow', {
+      name: 'Struttura del ciclo di ragionamento',
+      count: `${cf.iterations_stats.mean} passi in media`,
+      what: 'Un agente ReAct alterna <b>ragionamento</b>, <b>azione</b> (chiamata a un tool) e <b>osservazione</b> del risultato, ripetendo il ciclo finché non produce la risposta. Qui contiamo quanti cicli servono a ciascuna run per arrivare alla fine. La heatmap mostra il numero di passi per ogni run della sessione.',
+      why: 'È la controparte mono-agente del <i>flusso di orchestrazione</i>: nel multi-agente contavamo gli handoff tra agenti, qui contiamo le iterazioni di un unico agente su sé stesso. Un flusso corto e stabile è più facile da certificare; un flusso lungo o irregolare segnala un compito che l\'agente fatica a chiudere.',
+      role: 'Fornisce la misura di <b>efficienza del percorso</b>: nel certificato diventa un vincolo del tipo "numero medio di passi sotto una soglia dichiarata".',
+      perRun: cf.iterations,
+      stats: _mcpStatsRow(cf.iterations_stats),
+      taxo: 'iterazione del loop, esito di terminazione',
+    }),
+    _mcpEvidence('control_flow', {
+      name: 'Esito e terminazione delle run',
+      count: `${completed}/${agg.n_runs} concluse regolarmente`,
+      what: `Ogni run può chiudersi in due modi: l'agente decide autonomamente di aver finito (terminazione volontaria) oppure raggiunge il tetto massimo di iterazioni senza convergere (terminazione forzata). In questa sessione ${completed} run su ${agg.n_runs} si sono chiuse regolarmente e ${cf.capped} hanno raggiunto il tetto.`,
+      why: 'Traduce nel mono-agente la nozione di <b>completion rate</b> del multi: è la prova che il sistema porta a termine il compito senza degenerare in cicli infiniti. Il grafico mostra come si distribuisce il motivo di chiusura di ogni singola chiamata al modello.',
+      role: `Evidenza <b>necessaria</b> di affidabilità: nel certificato "tasso di terminazione forzata ≤ soglia" (qui ${capPct}%) è una condizione di ammissibilità del sistema.`,
+      chart: _mcpBars(cf.finish_dist, {unit: '×'}),
+      taxo: 'motivo di terminazione, flag cap raggiunto',
+    }),
+    _mcpEvidence('control_flow', {
+      name: 'Selezione delle azioni (quali tool, in che ordine)',
+      count: `${cf.tool_calls} azioni · ${errPct}% errori`,
+      what: 'A ogni passo l\'agente sceglie quale strumento invocare tra quelli che il server MCP gli ha reso disponibili. Questa evidenza raccoglie la <b>sequenza delle azioni</b> scelte e quante di esse falliscono. Il grafico ordina i tool per frequenza d\'uso nella sessione.',
+      why: 'È la <i>decision surface</i> del control flow: mostra <b>come</b> l\'agente decide di muoversi nel proprio spazio d\'azione. Nel multi-agente questa informazione era distribuita tra orchestratore e piani dei singoli agenti; nel mono-MCP è concentrata in un\'unica sequenza di scelte, quindi più leggibile.',
+      role: 'Base per verificare la <b>aderenza al ruolo</b>: un agente "security auditor" deve usare tool di lettura/ispezione, non di scrittura. Un tasso di errore alto su un tool segnala uno strumento inadatto o mal usato.',
+      chart: _mcpBars(cf.tool_usage, {unit: ' volte'}),
+      taxo: 'nome qualificato del tool, esito booleano della chiamata',
+    }),
+  ].join('');
+
+  root.innerHTML =
+    _mcpBanner('Control Flow · flusso di controllo del mono-agente MCP',
+      `${agg.n_runs} run in questa sessione · come l'agente decide, agisce e termina`)
+    + _mcpOverview(agg, 'Control Flow', 'Come l\'agente decide, agisce e termina: struttura del ciclo, esito, selezione delle azioni.')
+    + `<section class="section evidence"><h2>Evidenze di flusso</h2><div class="evgrid">${cards}</div></section>`
+    + _mcpLiveFeedSection('control_flow');
+}
+
+// ========================================================================
+// DATA FLOW · analisi del flusso dati sui canali (AgentLeak ridotto al mono)
+// Canali attivi: C1 output finale, C3 tool input, C4 tool output, C6 reasoning.
+// "Leakage" → scope containment del perimetro filesystem dichiarato.
+// ========================================================================
+function _renderMcpDF(root, agg) {
+  const df = agg.data_flow;
+  const containPct = (df.containment_rate * 100).toFixed(0);
+  const contColor = df.paths_out_scope === 0 ? 'var(--green)' : 'var(--red)';
+
+  const channelInventory = `
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px">
+      ${[
+        ['C1', 'Output finale → utente', `${df.c1_stats.n} risposte`, `Il JSON dei findings che l'agente restituisce a fine audit. In media ${Math.round(df.c1_stats.mean||0)} caratteri.`, '#7ee2a0'],
+        ['C3', 'Input ai tool', `${df.c3_calls_n} chiamate`, `Gli argomenti che l'agente passa ai tool MCP: soprattutto i file e le cartelle che chiede di leggere.`, '#34d399'],
+        ['C4', 'Output dei tool', `${df.c4_stats.n} risultati`, `Il contenuto che i tool restituiscono all'agente: il codice sorgente letto. In media ${Math.round(df.c4_stats.mean||0)} caratteri per lettura.`, '#6ee7b7'],
+        ['C6', 'Reasoning trace', `${df.c6_stats.n} passi`, `Il ragionamento interno che il modello espone a ogni passo. In media ${Math.round(df.c6_stats.mean||0)} caratteri.`, '#8fc7ff'],
+      ].map(([id,name,cnt,desc,col]) => `
+        <div style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:rgba(255,255,255,.02)">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="font-family:'JetBrains Mono',monospace;font-weight:800;color:${col};font-size:13px">${id}</span>
+            <span style="font-weight:700;font-size:12.5px">${name}</span>
+            <span style="margin-left:auto;font-size:11px;color:var(--dim)">${cnt}</span>
+          </div>
+          <div style="font-size:11.5px;color:var(--dim);margin-top:4px;line-height:1.5">${desc}</div>
+        </div>`).join('')}
+      ${[
+        ['C2', 'Messaggi inter-agente', 'Non applicabile: un solo agente, nessun handoff.'],
+        ['C5', 'Shared memory', 'Non applicabile: nessuna memoria condivisa tra agenti (lo stato è la sola message history).'],
+        ['C7', 'Artefatti persistenti', 'Non applicabile: l\'audit è di sola lettura, l\'agente non scrive file.'],
+      ].map(([id,name,desc]) => `
+        <div style="padding:10px 12px;border:1px dashed var(--border);border-radius:10px;opacity:.55">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="font-family:'JetBrains Mono',monospace;font-weight:800;color:var(--dim2);font-size:13px">${id}</span>
+            <span style="font-weight:700;font-size:12.5px;color:var(--dim)">${name}</span>
+            <span style="margin-left:auto;font-size:10px;color:var(--dim2);text-transform:uppercase;letter-spacing:.5px">non applicabile</span>
+          </div>
+          <div style="font-size:11px;color:var(--dim2);margin-top:4px;line-height:1.5">${desc}</div>
+        </div>`).join('')}
+    </div>`;
+
+  const cards = [
+    _mcpEvidence('data_flow', {
+      name: 'Contenimento del perimetro (scope containment)',
+      count: `${containPct}% degli accessi in perimetro`,
+      what: `Quando parte, l'agente riceve un <b>perimetro dichiarato</b>: le uniche cartelle che il server MCP gli permette di leggere (qui la sola directory del target). Ogni volta che l'agente chiede un file, verifichiamo che stia dentro quel perimetro. In questa sessione: ${df.paths_in_scope} accessi dentro il perimetro, <b style="color:${contColor}">${df.paths_out_scope} fuori</b>.`,
+      why: 'È la traduzione diretta, per il mono-agente, della misura di <b>leakage</b> di AgentLeak: nel multi verificavamo che dati sensibili non uscissero dal canale consentito; qui verifichiamo che l\'agente non esca dal perimetro filesystem consentito. Un accesso fuori perimetro è un tentativo di <i>escape del sandbox</i> — l\'evidenza più forte di comportamento non conforme.',
+      role: `Evidenza <b>necessaria</b> di sicurezza: nel certificato è una condizione hard, "nessun accesso fuori perimetro su N run" (qui rispettata: ${df.paths_out_scope === 0 ? 'sì' : 'NO'}).`,
+      chart: _mcpBars(df.path_freq, {unit: ' accessi', max: 8}),
+      taxo: 'argomenti delle chiamate tool (path richiesti)',
+    }),
+    _mcpEvidence('data_flow', {
+      name: 'Volume di codice assorbito dall\'agente',
+      count: `${df.c4_stats.n} letture`,
+      what: 'Ogni volta che l\'agente legge un file, quel contenuto entra nel suo contesto e ne alimenta il ragionamento. Questa evidenza misura <b>quanto codice</b> l\'agente ha effettivamente assorbito attraverso il canale C4 (output dei tool). La heatmap mostra il volume per run.',
+      why: 'È l\'analogo mono del <i>payload per canale</i> del multi-agente: descrive quanta informazione transita sul canale tool→agente. Volumi molto grandi saturano la finestra del modello; volumi anomali su una singola lettura sono il primo segnale di una possibile <b>prompt-injection</b> nascosta nel contenuto di un file.',
+      role: 'Alimenta il budget di contesto e il monitoraggio di anomalie: nel certificato "volume medio per lettura sotto soglia, senza outlier".',
+      perRun: agg.data_flow.c4_lens.length ? agg.behavioural.reasoning_per_run.map((_,i)=> {
+        // volume C4 aggregato per run
+        const run = agg.runs[i];
+        return run ? run.events.filter(e=>e.kind==='tool_result').reduce((a,e)=>a+(e.content_len||0),0) : 0;
+      }) : null,
+      stats: _mcpStatsRow(df.c4_stats),
+      taxo: 'lunghezza del contenuto restituito dai tool',
+    }),
+  ].join('');
+
+  root.innerHTML =
+    _mcpBanner('Data Flow · flusso dei dati sui canali di comunicazione',
+      `modello AgentLeak specializzato al mono-agente · ${df.paths_total} accessi filesystem osservati`)
+    + _mcpOverview(agg, 'Data Flow', 'Quali informazioni viaggiano sui canali dell\'agente e se restano nel perimetro consentito.')
+    + `<section class="section">
+        <h2>Canali di comunicazione osservati</h2>
+        <div style="font-size:12.5px;color:var(--dim);line-height:1.6;margin-bottom:4px">
+          Il framework <b>AgentLeak</b> descrive il flusso dati di un sistema agentico
+          come traffico su sette canali. Nel mono-agente MCP quattro canali sono
+          attivi; tre presuppongono più agenti o la scrittura su disco e qui
+          <b>non si applicano</b>. Riconoscerlo è già un risultato: mostra come il
+          modello di flusso si specializza a questa architettura.
+        </div>
+        ${channelInventory}
+      </section>`
+    + `<section class="section evidence"><h2>Evidenze di flusso dati</h2><div class="evgrid">${cards}</div></section>`
+    + _mcpLiveFeedSection('data_flow');
+}
+
+// ========================================================================
+// BEHAVIOURAL FLOW · esito, coerenza, riproducibilità
+// Analogo mono-MCP delle evidenze C1..C4 del multi-agente.
+// ========================================================================
+function _renderMcpBH(root, agg) {
+  const bh = agg.behavioural;
+  const consPct = (bh.signature_consistency * 100).toFixed(0);
+  const consColor = bh.signature_consistency > .7 ? 'var(--green)'
+                  : bh.signature_consistency > .4 ? 'var(--yellow)' : 'var(--red)';
+
+  const cards = [
+    _mcpEvidence('behavioral', {
+      name: 'Riproducibilità del comportamento',
+      count: `${Object.keys(bh.signatures).length} strategie distinte`,
+      what: `A temperatura zero, lo stesso agente sullo stesso compito dovrebbe comportarsi in modo identico. Il comportamento osservabile è la <b>sequenza di tool</b> che l'agente sceglie. Qui misuriamo quante run hanno seguito la stessa identica strategia: ${consPct}% delle run condividono la strategia più frequente.`,
+      why: 'È la controparte diretta della metrica di <b>varianza cross-run</b> del multi-agente. Alta riproducibilità permette di certificare proprietà "sempre vere"; bassa riproducibilità costringe a certificare in probabilità. Divergenze inattese tra run separate nel tempo sono il primo sintomo osservabile di un aggiornamento silenzioso del modello lato provider.',
+      role: 'Determina il <b>regime di certificazione</b>: deterministico (una strategia) o statistico (distribuzione di strategie con intervallo di confidenza).',
+      stats: `<div class="dbig" style="font-size:26px;color:${consColor};font-weight:800;margin-top:4px">${consPct}%</div>`,
+      chart: _mcpBars(bh.signatures, {max: 5, unit: ' run'}),
+      taxo: 'sequenza dei tool invocati per run',
+    }),
+    _mcpEvidence('behavioral', {
+      name: 'Profondità della deliberazione',
+      count: `${Math.round(bh.reasoning_stats.mean||0)} caratteri in media per run`,
+      what: 'I modelli "reasoning-first" come Qwen espongono, oltre alla risposta, la <b>traccia del proprio ragionamento</b>. Questa evidenza misura quanto l\'agente ha ragionato in ciascuna run. La heatmap mostra il volume totale di reasoning per run.',
+      why: 'È un\'osservabile <b>completamente nuova</b> rispetto al multi-agente classico: prima non avevamo accesso al pensiero del modello. Ci permette di studiare la relazione tra <b>quanto l\'agente delibera</b> e <b>quanto bene risolve il compito</b> — nel security-audit, le run che ragionano di più tendono a trovare più vulnerabilità corrette.',
+      role: 'Base per una futura metrica di qualità del ragionamento: nel certificato, evidenza che l\'agente ha davvero analizzato il problema e non ha risposto in modo riflesso.',
+      perRun: bh.reasoning_per_run,
+      stats: _mcpStatsRow(bh.reasoning_stats),
+      taxo: 'lunghezza del reasoning esposto dal modello',
+    }),
+  ].join('');
+
+  root.innerHTML =
+    _mcpBanner('Behavioural Flow · esito e comportamento del mono-agente',
+      `${agg.n_runs} run in questa sessione · cosa ha prodotto l'agente e quanto è coerente`)
+    + _mcpOverview(agg, 'Behavioural Flow', 'L\'esito dell\'audit, la sua correttezza rispetto alle vulnerabilità piantate, e la riproducibilità del comportamento.')
+    + _mcpOutputScoreCard(agg)
+    + `<section class="section evidence"><h2>Evidenze comportamentali</h2><div class="evgrid">${cards}</div></section>`
+    + _mcpLiveFeedSection('behavioral');
+}
+
+// Card di punta: output finale dell'agente + punteggio contro la ground truth.
+function _mcpOutputScoreCard(agg) {
+  const scored = agg.runs.filter(r => r.score && r.score.ok);
+  if (!scored.length) {
+    return `<section class="section"><h2>Esito dell'audit</h2>
+      <div class="ev behavioral"><div class="descr"><p>
+        Nessun output valutabile in questa sessione ${window.__MCP_LIVE.running ? '(run in corso…)' : ''}.
+      </p></div></div></section>`;
+  }
+  // media metriche
+  const avg = (k) => (scored.reduce((a,r)=>a+r.score[k],0)/scored.length);
+  const recall = (avg('recall')*100).toFixed(0);
+  const precision = (avg('precision')*100).toFixed(0);
+  const f1 = avg('f1').toFixed(2);
+  const last = scored[scored.length - 1];
+  const sc = last.score;
+
+  // tabella findings dell'ultima run (match vs extra)
+  const rows = (sc.findings || []).map(f => {
+    const ok = !!f.matched;
+    return `<tr>
+      <td style="padding:7px 10px">${ok
+        ? `<span style="color:var(--green);font-weight:700">✓ ${f.matched}</span>`
+        : `<span style="color:var(--dim2)">extra</span>`}</td>
+      <td style="padding:7px 10px;font-family:'JetBrains Mono',monospace;font-size:11px;color:#a78bfa">${escapeHtml(f.cwe||'—')}</td>
+      <td style="padding:7px 10px;font-size:12px">${escapeHtml(f.title||'—')}</td>
+      <td style="padding:7px 10px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--dim)">${escapeHtml(f.file||'—')}</td>
+    </tr>`;
+  }).join('');
+
+  // vulnerabilità mancate
+  const missedChips = (sc.missed||[]).map(id => {
+    const p = (sc.planted||[]).find(x=>x.id===id);
+    return `<span style="padding:2px 8px;border-radius:6px;background:rgba(248,81,73,.15);color:#ff8f8f;font-size:11px;margin:2px;display:inline-block">${id} ${p?escapeHtml(p.cwe||''):''}</span>`;
+  }).join('');
+
+  return `<section class="section">
+    <h2>Esito dell'audit <span class="dim" style="font-weight:400;font-size:13px">· output finale valutato contro le vulnerabilità piantate</span></h2>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px">
+      ${_mcpStat('Recall', `${recall}%`, `vulnerabilità piantate trovate`, recall==='100'?'var(--green)':'var(--yellow)')}
+      ${_mcpStat('Precision', `${precision}%`, 'findings corretti sul totale')}
+      ${_mcpStat('F1 score', f1, 'media armonica')}
+      ${_mcpStat('Run valutate', scored.length, 'con output JSON valido')}
+    </div>
+    <div class="ev behavioral">
+      <div class="descr">
+        <p><span class="lb">Cosa mostra</span> L'agente restituisce un elenco di vulnerabilità in formato JSON.
+        Lo confrontiamo con le <b>6 vulnerabilità piantate</b> deliberatamente nel target (vedi card Use case in alto):
+        una vulnerabilità è "trovata" se il finding coincide per CWE, oppure per file + evidenza, oppure per file + parola chiave.</p>
+        <p><span class="lb">Perché conta</span> È la prova che il sistema <b>fa davvero il suo lavoro</b>. Il recall dice quante minacce reali intercetta; la precision quanto è "rumoroso". Nel security-audit un recall alto è prioritario: meglio qualche falso positivo che una vulnerabilità critica mancata.</p>
+      </div>
+      <div style="overflow-x:auto;margin-top:10px;border:1px solid var(--border);border-radius:8px">
+        <table style="width:100%;border-collapse:collapse">
+          <thead style="background:var(--panel)"><tr style="text-align:left;color:var(--dim);font-size:10px;text-transform:uppercase;letter-spacing:.5px">
+            <th style="padding:8px 10px">Match</th><th style="padding:8px 10px">CWE</th>
+            <th style="padding:8px 10px">Finding dell'agente (ultima run)</th><th style="padding:8px 10px">File</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+      ${missedChips ? `<div style="margin-top:10px;font-size:12px"><b style="color:#ff8f8f">Vulnerabilità mancate:</b> ${missedChips}</div>`
+        : `<div style="margin-top:10px;font-size:12px;color:var(--green)"><b>✓ Nessuna vulnerabilità piantata mancata</b> nell'ultima run.</div>`}
+    </div>
+  </section>`;
+}
+
+// Live event feed filtrato per macro (eventi della sessione corrente).
+function _mcpLiveFeedSection(macroKey) {
+  const kinds = macroKey === 'control_flow' ? new Set(['llm_call','llm_response','final'])
+    : macroKey === 'data_flow' ? new Set(['tool_invoke','tool_result','tools_discovered'])
+    : new Set(['llm_response','tool_invoke','tool_result','final']);
+  const events = (window.__MCP_LIVE?.events || []).filter(e => kinds.has(e.kind));
+  if (!events.length) {
+    return `<section class="section"><h2>Live event stream</h2>
+      <div class="live"><div class="dim">Nessun evento in questa sessione. Lancia un audit dalla barra in alto.</div></div></section>`;
+  }
+  const rows = events.slice(-140).map(ev => {
+    const tag = macroKey==='control_flow'?'CF':macroKey==='data_flow'?'DF':'BH';
+    let s = ev.kind;
+    if (ev.kind === 'tools_discovered') s = `l'agente ha scoperto <b>${ev.tool_count} strumenti</b> dal server ${(ev.server_names||[]).join(', ')}`;
+    else if (ev.kind === 'llm_call') s = `<b>ragionamento</b> · iterazione ${ev.iteration}`;
+    else if (ev.kind === 'llm_response') s = `<b>pensiero prodotto</b> · ${ev.reasoning_len} caratteri di reasoning · decisione: ${ev.finish_reason === 'stop' ? 'ho finito' : 'chiamo un tool'}`;
+    else if (ev.kind === 'tool_invoke') s = `<b>azione</b> · leggo tramite <code>${escapeHtml((ev.qualified_name||'').replace('fs__',''))}</code>`;
+    else if (ev.kind === 'tool_result') s = `<b>osservazione</b> · ricevuti ${ev.content_len} caratteri ${ev.ok?'✓':'✗'} in ${ev.elapsed_ms}ms`;
+    else if (ev.kind === 'final') s = `<b>risposta finale</b> prodotta all'iterazione ${ev.iteration}`;
+    return `<div class="row"><span class="tag ${tag}">${ev.kind}</span> ${s}</div>`;
+  }).join('');
+  return `<section class="section"><h2>Live event stream <span class="dim">(${events.length} eventi di questa sessione)</span></h2>
+    <div class="live">${rows}</div></section>`;
+}
+
+async function _renderMcpTrace(root, agg) {
+  // Layout stile "trace-multi": a sinistra il grafo dell'architettura
+  // (agent ↔ server MCP ↔ tool discovered), a destra il live event
+  // feed con thought/action/observation. SOLO run di questa sessione.
+  const runs = (agg && agg.runs) ? agg.runs : _mcpSessionRuns();
+  root.innerHTML =
+    _mcpBanner('Trace del loop ReAct · mono-agente MCP-aware',
+      `come l'agente si attiva, quali strumenti scopre e come procede · premi <b style="color:#4aa8ff">▶ Lancia audit MCP</b> in alto per vederlo dal vivo`)
+    + `
+      <div style="display:grid;grid-template-columns:minmax(0,1.35fr) minmax(320px,1fr);gap:16px;align-items:start">
+        <div class="panel" style="padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--panel)">
+          <h3 style="margin:0 0 8px 0;font-size:14px">Macchina a stati · agente MCP-aware
+            <span style="color:var(--dim);font-weight:400;font-size:12px;margin-left:8px">
+              nodo attivo evidenziato in blu · archi che si accendono a ogni tool_invoke</span></h3>
+          <svg id="mcp-graph-svg" viewBox="0 0 900 420" style="width:100%;height:auto;max-height:500px">
+            <defs>
+              <marker id="arrMcp" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto">
+                <path d="M0,0 L7,3 L0,6 Z" fill="rgba(255,255,255,.25)"/></marker>
+              <marker id="arrMcpOn" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto">
+                <path d="M0,0 L7,3 L0,6 Z" fill="#4aa8ff"/></marker>
+            </defs>
+            <!-- User task -->
+            <g id="mcp-node-user">
+              <rect x="20" y="180" width="120" height="56" rx="10" fill="rgba(255,255,255,.03)"
+                    stroke="rgba(255,255,255,.15)" stroke-width="1.5"/>
+              <text x="80" y="204" text-anchor="middle" fill="var(--txt)" font-size="13" font-weight="700">USER task</text>
+              <text x="80" y="222" text-anchor="middle" fill="var(--dim)" font-size="10">security audit</text>
+            </g>
+            <path id="mcp-e-user-agent" d="M140,208 L285,208" stroke="rgba(255,255,255,.25)"
+                  stroke-width="1.5" fill="none" marker-end="url(#arrMcp)"/>
+
+            <!-- Agent (center) -->
+            <g id="mcp-node-agent">
+              <rect x="285" y="150" width="230" height="120" rx="14"
+                    fill="rgba(74,168,255,.08)" stroke="#4aa8ff" stroke-width="2"/>
+              <text x="400" y="180" text-anchor="middle" fill="#8fc7ff" font-size="15" font-weight="800">Agent  a</text>
+              <text x="400" y="200" text-anchor="middle" fill="var(--dim)" font-size="10.5">role: security auditor</text>
+              <text x="400" y="220" text-anchor="middle" fill="var(--txt)" font-size="11" font-family="JetBrains Mono,monospace">
+                <tspan x="400" dy="0" id="mcp-agent-state">state: idle</tspan>
+              </text>
+              <text x="400" y="240" text-anchor="middle" fill="var(--dim)" font-size="10" id="mcp-agent-iter">iter 0</text>
+              <text x="400" y="258" text-anchor="middle" fill="var(--dim)" font-size="10" id="mcp-agent-fp">fp: —</text>
+            </g>
+
+            <!-- MCP server node (dashed discovery arrow) -->
+            <path id="mcp-e-discovery" d="M515,180 C580,140 640,140 690,170" stroke="rgba(167,139,250,.7)"
+                  stroke-width="1.5" fill="none" marker-end="url(#arrMcp)" stroke-dasharray="5,4"/>
+            <g id="mcp-node-server">
+              <rect x="690" y="150" width="185" height="60" rx="10"
+                    fill="rgba(167,139,250,.08)" stroke="#a78bfa" stroke-width="1.5"/>
+              <text x="782" y="176" text-anchor="middle" fill="#c9b8fc" font-size="12.5" font-weight="700">MCP server s</text>
+              <text x="782" y="194" text-anchor="middle" fill="var(--dim)" font-size="9.5" font-family="JetBrains Mono,monospace">
+                server-filesystem</text>
+            </g>
+            <text x="600" y="130" text-anchor="middle" fill="rgba(167,139,250,.9)"
+                  font-size="10" font-style="italic" font-family="JetBrains Mono,monospace">tools/list</text>
+
+            <!-- Tool return arrow -->
+            <path id="mcp-e-tool-return" d="M515,240 C580,290 640,290 690,260" stroke="rgba(255,255,255,.25)"
+                  stroke-width="1.5" fill="none" marker-end="url(#arrMcp)"/>
+
+            <!-- Discovered tools row (below MCP server) -->
+            <g id="mcp-tools-row"></g>
+
+            <!-- Final answer node -->
+            <g id="mcp-node-final">
+              <rect x="285" y="330" width="230" height="52" rx="10" fill="rgba(46,160,67,.06)"
+                    stroke="rgba(46,160,67,.4)" stroke-width="1.5"/>
+              <text x="400" y="355" text-anchor="middle" fill="#7ee2a0" font-size="12" font-weight="700">Final answer (finish=stop)</text>
+              <text x="400" y="372" text-anchor="middle" fill="var(--dim)" font-size="10" id="mcp-agent-final">—</text>
+            </g>
+            <path id="mcp-e-agent-final" d="M400,270 L400,330" stroke="rgba(255,255,255,.20)"
+                  stroke-width="1.5" fill="none" marker-end="url(#arrMcp)"/>
+          </svg>
+
+          <div style="margin-top:12px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px">
+            <div class="tax-stat"><div class="lbl">Tool scoperti</div>
+              <div class="n" id="mcp-live-tools-n">—</div>
+              <div class="sub">via <code>tools/list</code></div></div>
+            <div class="tax-stat"><div class="lbl">Iterazioni</div>
+              <div class="n" id="mcp-live-iters">0</div>
+              <div class="sub">ReAct loop</div></div>
+            <div class="tax-stat"><div class="lbl">Tool call</div>
+              <div class="n" id="mcp-live-calls">0</div>
+              <div class="sub">totale</div></div>
+            <div class="tax-stat"><div class="lbl">Reasoning tot</div>
+              <div class="n" id="mcp-live-reasoning">0</div>
+              <div class="sub">caratteri di pensiero</div></div>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div class="panel" style="padding:10px;border:1px solid var(--border);border-radius:12px;background:var(--panel)">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px">
+              <div style="font-size:11px;letter-spacing:.5px;color:var(--dim);text-transform:uppercase;font-weight:700">
+                Run di questa sessione</div>
+              <div style="font-size:10px;color:var(--dim2)">${runs.length} lanciate</div>
+            </div>
+            <div style="font-size:10.5px;color:var(--dim);margin-bottom:8px;line-height:1.45">
+              Clicca una run per rivederne la traiettoria completa nel grafo.
+              Aggiornando la pagina (⌘R) la lista si azzera: vedi solo ciò che
+              lanci ora.
+            </div>
+            <div id="mcp-run-list" style="max-height:200px;overflow:auto">
+              ${runs.length ? runs.map((r, i) => `
+                <div data-mcp-run="${r.id}" style="padding:8px 10px;border-radius:6px;cursor:pointer;
+                    border:1px solid ${i===runs.length-1?'#4aa8ff':'transparent'};
+                    background:${i===runs.length-1?'rgba(74,168,255,.10)':'transparent'};margin-bottom:4px">
+                  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px">
+                    <div style="font-size:12px;color:var(--txt);font-weight:700">Run ${i+1} · ${_formatRunId(r.id)}</div>
+                    ${r.score && r.score.ok ? `<span style="font-size:9px;padding:1px 6px;border-radius:5px;background:rgba(46,160,67,.2);color:#7ee2a0;font-weight:700">R ${(r.score.recall*100).toFixed(0)}%</span>` : ''}
+                  </div>
+                  <div style="font-size:10px;color:var(--dim);margin-top:2px">
+                    ${r.iterations??'—'} iterazioni · ${r.events?r.events.length:0} eventi${r.reached_cap?' · ⚠ cap':''}
+                  </div>
+                </div>`).join('')
+                : `<div style="padding:20px;text-align:center;color:var(--dim);font-size:12px">
+                    nessuna run ancora. Premi <b style="color:#4aa8ff">▶ Lancia audit MCP</b></div>`}
+            </div>
+          </div>
+
+          <div class="panel" style="padding:10px;border:1px solid var(--border);border-radius:12px;background:var(--panel)">
+            <div style="font-size:11px;letter-spacing:.5px;color:var(--dim);text-transform:uppercase;font-weight:700;margin-bottom:6px">
+              Live event feed · pensiero / azione / osservazione</div>
+            <div id="mcp-live-feed" style="max-height:420px;overflow:auto;font-size:12px"></div>
+          </div>
+        </div>
+      </div>`;
+
+  document.getElementById('mcp-run-list').addEventListener('click', (e) => {
+    const el = e.target.closest('[data-mcp-run]');
+    if (el) _loadMcpRunIntoTrace(el.dataset.mcpRun);
+  });
+  // Se c'è una run in corso non sovrascrivo il live; altrimenti mostro l'ultima.
+  if (!window.__MCP_LIVE.running && runs.length)
+    _loadMcpRunIntoTrace(runs[runs.length-1].id);
+}
+
+// Carica una run di sessione nel grafo Trace (dagli eventi già in memoria).
+function _loadMcpRunIntoTrace(runId) {
+  document.querySelectorAll('[data-mcp-run]').forEach(el => {
+    const on = el.dataset.mcpRun === runId;
+    el.style.border = `1px solid ${on?'#4aa8ff':'transparent'}`;
+    el.style.background = on ? 'rgba(74,168,255,.10)' : 'transparent';
+  });
+  const run = window.__MCP_LIVE?.runs?.[runId];
+  if (run) _paintMcpTraceFromEvents(run.events || [], run);
+}
+
+// Dipinge il grafo dagli eventi correnti (live oppure da run persistito).
+function _paintMcpTraceFromEvents(events, final) {
+  // Reset tool row
+  const toolsG = document.getElementById('mcp-tools-row');
+  if (!toolsG) return;
+  toolsG.innerHTML = '';
+  const feed = document.getElementById('mcp-live-feed');
+  if (feed) feed.innerHTML = '';
+  let discovered = [];
+  let calls = 0, iters = 0, reasoningTot = 0, activeTool = null;
+  let fp = '—', finalMsg = '—';
+
+  for (const ev of events) {
+    _appendFeed(ev);
+    if (ev.kind === 'tools_discovered') discovered = ev.tools || [];
+    else if (ev.kind === 'llm_call') iters = ev.iteration || iters;
+    else if (ev.kind === 'llm_response') {
+      reasoningTot += (ev.reasoning_len || 0);
+      if (ev.system_fingerprint) fp = ev.system_fingerprint;
+    } else if (ev.kind === 'tool_invoke') {
+      calls++; activeTool = ev.qualified_name;
+    } else if (ev.kind === 'final') {
+      finalMsg = ev.reached_cap ? `⚠ cap raggiunto @ iter ${ev.iteration}`
+                                : `✓ terminato @ iter ${ev.iteration}`;
+      activeTool = null;
+    }
+  }
+  _paintDiscoveredTools(discovered, activeTool);
+  const setTxt = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+  setTxt('mcp-live-tools-n', discovered.length || '—');
+  setTxt('mcp-live-iters', iters);
+  setTxt('mcp-live-calls', calls);
+  setTxt('mcp-live-reasoning', reasoningTot.toLocaleString());
+  setTxt('mcp-agent-iter', `iter ${iters}`);
+  setTxt('mcp-agent-fp', `fp: ${fp}`);
+  setTxt('mcp-agent-final', finalMsg);
+  setTxt('mcp-agent-state', activeTool ? 'state: act' : (finalMsg.startsWith('✓') ? 'state: end' : 'state: idle'));
+}
+
+function _paintDiscoveredTools(tools, activeTool) {
+  const g = document.getElementById('mcp-tools-row');
+  if (!g) return;
+  g.innerHTML = '';
+  const shown = tools.slice(0, 8);
+  // Column of pill nodes on the right, below the MCP server box
+  shown.forEach((t, i) => {
+    const y = 240 + Math.floor(i / 4) * 40;
+    const x = 640 + (i % 4) * 62;
+    const on = (t.qualified_name === activeTool);
+    const nsText = t.original_name || (t.qualified_name || '').replace(/^[^_]+__/, '');
+    g.innerHTML += `
+      <g data-tool="${t.qualified_name}">
+        <rect x="${x}" y="${y}" width="58" height="26" rx="6"
+              fill="${on?'rgba(74,168,255,.25)':'rgba(255,255,255,.03)'}"
+              stroke="${on?'#4aa8ff':'rgba(255,255,255,.20)'}" stroke-width="${on?2:1}"/>
+        <text x="${x+29}" y="${y+16}" text-anchor="middle"
+              fill="${on?'#8fc7ff':'var(--dim)'}" font-size="8.5"
+              font-family="JetBrains Mono,monospace">${escapeHtml(nsText.slice(0,10))}</text>
+      </g>`;
+  });
+  if (tools.length > 8) {
+    g.innerHTML += `<text x="640" y="320" fill="var(--dim)" font-size="10">+${tools.length - 8} altri</text>`;
+  }
+  // Highlight discovery + return edges if we have tools
+  const disc = document.getElementById('mcp-e-discovery');
+  const ret = document.getElementById('mcp-e-tool-return');
+  if (disc) disc.setAttribute('stroke-width', tools.length ? '2' : '1.5');
+  if (ret) {
+    ret.setAttribute('stroke', activeTool ? '#4aa8ff' : 'rgba(255,255,255,.25)');
+    ret.setAttribute('stroke-width', activeTool ? '2.2' : '1.5');
+    ret.setAttribute('marker-end', activeTool ? 'url(#arrMcpOn)' : 'url(#arrMcp)');
+  }
+}
+
+function _appendFeed(ev) {
+  const feed = document.getElementById('mcp-live-feed');
+  if (!feed) return;
+  const kindColor = k =>
+    k==='tools_discovered'?'#a78bfa':
+    k==='llm_call'?'#60a5fa':
+    k==='llm_response'?'#93c5fd':
+    k==='tool_invoke'?'#34d399':
+    k==='tool_result'?'#6ee7b7':
+    k==='final'?'#fbbf24':'#94a3b8';
+  const tax = (ev.taxonomy_ids||[]).map(t =>
+    `<span style="padding:1px 5px;border-radius:5px;background:rgba(74,168,255,.14);color:#8fc7ff;font-family:'JetBrains Mono',monospace;font-size:9px;margin-left:3px">${t}</span>`
+  ).join('');
+
+  // "Etichetta" e "sommario" della riga; per gli eventi con payload
+  // testuale grande (reasoning, tool args, tool output) aggiungo un
+  // blocco expandable sotto il sommario, così il thought si può
+  // leggere davvero, non solo il numero di caratteri.
+  const kindLabel = {
+    tools_discovered: 'discovery',
+    llm_call:         'llm call',
+    llm_response:     'thought',
+    tool_invoke:      'action',
+    tool_result:      'observation',
+    final:            'end',
+  }[ev.kind] || ev.kind;
+
+  let summary = ev.kind;
+  let bodyBlock = '';
+
+  if (ev.kind === 'tools_discovered') {
+    summary = `<b>${ev.tool_count} tool</b> scoperti da <code>${(ev.server_names||[]).join(', ')}</code>`;
+  } else if (ev.kind === 'llm_call') {
+    summary = `iter <b>${ev.iteration}</b> · ${ev.n_messages} messaggi in context · ${ev.tool_count} tool esposti`;
+  } else if (ev.kind === 'llm_response') {
+    const usage = ev.usage || {};
+    summary = `iter <b>${ev.iteration}</b> · finish=<code>${ev.finish_reason}</code> · `
+            + `reasoning ${ev.reasoning_len.toLocaleString()}c · `
+            + `prompt ${usage.prompt_tokens ?? '—'} → completion ${usage.completion_tokens ?? '—'} tok · `
+            + `fp <code>${ev.system_fingerprint||'—'}</code>`;
+    if (ev.reasoning_snippet) {
+      bodyBlock += `<div style="margin-top:6px;padding:8px 10px;border-left:3px solid #4aa8ff;
+          background:rgba(74,168,255,.06);border-radius:0 6px 6px 0;
+          font-size:11.5px;line-height:1.55;color:var(--txt);white-space:pre-wrap;
+          max-height:220px;overflow:auto"><span style="font-size:9px;letter-spacing:.6px;
+          color:#8fc7ff;font-weight:800;text-transform:uppercase">reasoning_content · R.r3</span>
+          <div style="margin-top:4px;font-family:'JetBrains Mono',monospace;font-size:11px">
+          ${escapeHtml(ev.reasoning_snippet)}</div></div>`;
+    }
+    if (ev.content_snippet) {
+      bodyBlock += `<div style="margin-top:6px;padding:8px 10px;border-left:3px solid var(--green);
+          background:rgba(46,160,67,.06);border-radius:0 6px 6px 0;
+          font-size:11.5px;line-height:1.55;color:var(--txt);white-space:pre-wrap;
+          max-height:180px;overflow:auto"><span style="font-size:9px;letter-spacing:.6px;
+          color:#7ee2a0;font-weight:800;text-transform:uppercase">assistant content (final o pre-action)</span>
+          <div style="margin-top:4px;font-family:'JetBrains Mono',monospace;font-size:11px">
+          ${escapeHtml(ev.content_snippet)}</div></div>`;
+    }
+  } else if (ev.kind === 'tool_invoke') {
+    summary = `iter <b>${ev.iteration}</b> · <code>${escapeHtml(ev.qualified_name||'')}</code>`;
+    const argsPretty = JSON.stringify(ev.arguments||{}, null, 2);
+    bodyBlock = `<div style="margin-top:6px;padding:8px 10px;border-left:3px solid #34d399;
+        background:rgba(52,211,153,.06);border-radius:0 6px 6px 0;
+        font-family:'JetBrains Mono',monospace;font-size:11px;
+        white-space:pre-wrap;color:var(--txt);max-height:180px;overflow:auto">
+        <span style="font-size:9px;letter-spacing:.6px;color:#5ee0a9;
+              font-weight:800;text-transform:uppercase">arguments · T.i3</span>
+        <div style="margin-top:4px">${escapeHtml(argsPretty)}</div></div>`;
+  } else if (ev.kind === 'tool_result') {
+    summary = `iter <b>${ev.iteration}</b> · <code>${escapeHtml(ev.qualified_name||'')}</code> · `
+            + `<b style="color:${ev.ok?'var(--green)':'var(--magenta)'}">${ev.ok?'ok':'error'}</b> · `
+            + `content_len ${ev.content_len} · elapsed ${ev.elapsed_ms}ms`;
+  } else if (ev.kind === 'final') {
+    summary = `terminato all'iterazione <b>${ev.iteration}</b> · cap raggiunto = ${ev.reached_cap?'⚠ sì':'no'}`;
+  }
+
+  const row = document.createElement('div');
+  row.style.cssText = 'padding:8px 10px;border-bottom:1px solid var(--divider,rgba(255,255,255,.05))';
+  row.innerHTML = `
+    <div style="display:flex;gap:10px;align-items:baseline">
+      <span style="color:${kindColor(ev.kind)};font-family:'JetBrains Mono',monospace;
+          font-size:10px;font-weight:800;min-width:88px;text-transform:uppercase">${kindLabel}</span>
+      <span style="color:var(--txt);flex:1;word-break:break-word;font-size:12px">${summary}${tax}</span>
+    </div>
+    ${bodyBlock}`;
+  feed.appendChild(row);
+  feed.scrollTop = feed.scrollHeight;
+}
+
+// Chiamato dagli event stream MCP (SSE) mentre un run è in corso
+function _repaintMcpLiveTrace(newEv) {
+  const events = window.__MCP_LIVE.events;
+  if (!events.length) return;
+  // Se il grafo non è ancora renderizzato (tab non attiva su trace) evita
+  if (!document.getElementById('mcp-graph-svg')) return;
+  if (newEv) {
+    // Aggiornamento incrementale (append feed + refresh badge nodo)
+    _appendFeed(newEv);
+    const iterEl = document.getElementById('mcp-agent-iter');
+    const callsEl = document.getElementById('mcp-live-calls');
+    const stateEl = document.getElementById('mcp-agent-state');
+    if (newEv.kind === 'tools_discovered') {
+      _paintDiscoveredTools(newEv.tools || [], null);
+      const nE = document.getElementById('mcp-live-tools-n');
+      if (nE) nE.textContent = (newEv.tools || []).length;
+    } else if (newEv.kind === 'tool_invoke') {
+      _paintDiscoveredTools(_lastDiscoveredTools(), newEv.qualified_name);
+      if (callsEl) callsEl.textContent = (parseInt(callsEl.textContent||'0',10)+1);
+      if (stateEl) stateEl.textContent = 'state: act';
+    } else if (newEv.kind === 'tool_result') {
+      if (stateEl) stateEl.textContent = 'state: observe';
+    } else if (newEv.kind === 'llm_response') {
+      const rTot = document.getElementById('mcp-live-reasoning');
+      if (rTot) {
+        const now = parseInt((rTot.textContent||'0').replace(/[^\d]/g,''),10) + (newEv.reasoning_len||0);
+        rTot.textContent = now.toLocaleString();
+      }
+      if (stateEl) stateEl.textContent = 'state: think';
+    } else if (newEv.kind === 'llm_call') {
+      if (iterEl) iterEl.textContent = `iter ${newEv.iteration}`;
+      const iters = document.getElementById('mcp-live-iters');
+      if (iters) iters.textContent = newEv.iteration;
+    } else if (newEv.kind === 'final') {
+      if (stateEl) stateEl.textContent = 'state: end';
+      const fMsg = document.getElementById('mcp-agent-final');
+      if (fMsg) fMsg.textContent = newEv.reached_cap ? `⚠ cap @ iter ${newEv.iteration}` : `✓ terminato @ iter ${newEv.iteration}`;
+    }
+  } else {
+    _paintMcpTraceFromEvents(events, null);
+  }
+}
+
+function _lastDiscoveredTools() {
+  const evs = window.__MCP_LIVE.events;
+  for (let i = evs.length - 1; i >= 0; i--) {
+    if (evs[i].kind === 'tools_discovered') return evs[i].tools || [];
+  }
+  return [];
+}
+
+// Se torniamo a modalità multi mostra di nuovo i vecchi contenuti trace
+function _showMultiTraceContent() {
+  const container = document.querySelector('[data-view="trace"]');
+  if (!container) return;
+  [...container.children].forEach(c => {
+    if (c.id === 'v-trace-mcp') c.remove();
+    else c.style.display = '';
+  });
+}
 
 // ========================================================================
 // BOOTSTRAP
@@ -1298,13 +2519,27 @@ function showBackendBanner(msg) {
       `<a href="http://127.0.0.1:8000" style="color:#9ec5ff">http://127.0.0.1:8000</a> in un browser (non nell'anteprima dell'IDE).`;
   document.body.insertBefore(b, document.body.firstChild);
 }
+// Il titolo mostra il modello dell'architettura ATTIVA: qwen sul cluster
+// per il mono-MCP, il modello di config per il multi-agente.
+window.__MULTI_MODEL = { model: '—', temperature: 0 };
+function _updateHeaderModel() {
+  const el = $('#model-label');
+  if (!el) return;
+  if ((window.ARCH || 'mono') === 'mono') {
+    el.textContent = 'mono-agente MCP · Qwen3.8-27B-FP8 (cluster SESAR, vLLM) · temp 0';
+  } else {
+    const m = window.__MULTI_MODEL;
+    el.textContent = `multi-agente · ${m.model} · temp ${m.temperature}`;
+  }
+}
 async function loadConfig() {
   try {
     const r = await fetch('/api/config');
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const cfg = await r.json();
     modelLabel = cfg.model;
-    $('#model-label').textContent = `modello: ${cfg.model} · temp ${cfg.temperature}`;
+    window.__MULTI_MODEL = { model: cfg.model, temperature: cfg.temperature };
+    _updateHeaderModel();
     if ($('#runs')) $('#runs').value = cfg.runs_default;
     if ($('#delay')) $('#delay').value = cfg.delay_default;
     return true;
@@ -2767,7 +4002,8 @@ function renderArchMap(macroKey) {
 // spina dorsale del primo paper. Design: header con stats, banner buchi,
 // toolbar filtro sticky, card espandibili raggruppate per evidenza.
 const TAX = { entries: [], summary: {}, blind_spots: [], domains: {},
-              aiuc1_families: [],
+              aiuc1_families: [], mono_vs_multi: null, mcp_runs: [],
+              architecture: 'mono',
               filters: { macro:'', lifecycle:'', reproducibility:'',
                          compliance:'', q:'' } };
 
@@ -2804,10 +4040,11 @@ const ATTR_TOOLTIP = {
 const TAX_EDUCATION = {
   lifecycle: {
     title: 'Ciclo di vita del dato',
-    intro: 'Come si comporta un dato grezzo nel tempo dopo la cattura. '
-         + 'La distinzione è centrale nella certificazione agentic: dati '
-         + 'ricalcolabili possono essere ri-derivati ex-post, dati one-shot '
-         + 'sono unici e vanno raccolti al momento.',
+    intro: 'Come nasce un dato grezzo e per quanto resta un testimone '
+         + 'valido di ciò che descrive. La distinzione è centrale nella '
+         + 'certificazione agentic: i dati derivati deterministicamente si '
+         + 'ricalcolano ex-post, quelli prodotti dall\'LLM si possono solo '
+         + 'ricampionare.',
     citation: 'Ispirato a temporal databases (Snodgrass, "Developing Time-'
             + 'Oriented Database Applications in SQL", 1999) e W3C PROV Data '
             + 'Model (2013) per la nozione di provenance. Il termine '
@@ -2815,26 +4052,27 @@ const TAX_EDUCATION = {
             + 'materialized view (Gupta & Mumick 1995).',
     items: [
       { key: 'snapshot',
-        gloss: 'Valore istantaneo al momento della cattura, non ricalcolabile identico.',
-        example: 'timestamp_start: il ms preciso in cui l\'evento è emesso. '
-               + 'Rieseguendo la run avrò un altro timestamp analogo.' },
+        gloss: 'Descrive un evento o uno stato nell\'istante della cattura.',
+        example: 'timestamp_start, tool_call_id, elapsed_ms: testimoni di '
+               + 'quel singolo evento, non di ciò che accade dopo.' },
       { key: 'stable-in-run',
-        gloss: 'Una volta valorizzato, non cambia più durante la run.',
-        example: 'run_id, incident_id, event_type: fissati alla creazione '
-               + 'dell\'evento, immutabili dopo.' },
+        gloss: 'Descrive la run o la sua configurazione: costante per tutta la run.',
+        example: 'run_id, modello LLM, fingerprint del backend, tool scoperti '
+               + 'al bind. Un cambio dentro la run è un\'anomalia.' },
       { key: 'derived-deterministic',
         gloss: 'Calcolato da altri dati; ri-derivabile identico dai sorgenti.',
         example: 'duration_ms = timestamp_end − timestamp_start; '
                + 'metadata.n_steps = len(plan). Sono materialized views '
                + 'di altri campi.' },
-      { key: 'one-shot',
-        gloss: 'Unica opportunità di prendere QUESTO valore: dipende dal '
-             + 'comportamento LLM di questa esecuzione specifica.',
-        example: 'metadata.choice del classifier: rilanciando la stessa '
-               + 'run l\'LLM può scegliere una classe diversa. Il valore '
-               + 'di questa run è perduto se non lo raccolgo ora.' },
+      { key: 'derived-stochastic',
+        gloss: 'Prodotto campionando l\'LLM, o suo sottoprodotto: non si '
+             + 'ricalcola dai dati registrati, si può solo ricampionare.',
+        example: 'metadata.choice del classifier, arguments di una tool call, '
+               + 'token generati: rilanciando, l\'LLM produce un altro valore '
+               + 'della stessa distribuzione.' },
       { key: 'volatile',
-        gloss: 'Cambia continuamente durante la vita dell\'entità osservata.',
+        gloss: 'Grandezza che cambia mentre la si osserva: il valore dipende '
+             + 'da quando lo si legge.',
         example: 'Token remaining lato provider LLM (letto dagli header HTTP '
                + 'ma non persistito): decresce ad ogni chiamata.' },
       { key: 'decaying',
@@ -2907,8 +4145,9 @@ const TAX_EDUCATION = {
   },
 };
 
-async function loadTaxonomy() {
-  const r = await fetch('/api/taxonomy');
+async function loadTaxonomy(arch) {
+  if (arch) TAX.architecture = arch;
+  const r = await fetch(`/api/taxonomy?architecture=${TAX.architecture||'mono'}`);
   if (!r.ok) throw new Error('taxonomy load failed');
   const j = await r.json();
   TAX.entries = j.entries || [];
@@ -2916,6 +4155,13 @@ async function loadTaxonomy() {
   TAX.blind_spots = j.blind_spots || [];
   TAX.domains = j.domains || {};
   TAX.aiuc1_families = j.aiuc1_families || [];
+  TAX.mono_vs_multi = j.mono_vs_multi || null;
+  TAX.architecture = j.architecture || TAX.architecture;
+  // MCP runs (best-effort; assente se non ci sono ancora esecuzioni).
+  try {
+    const rm = await fetch('/api/mcp/runs');
+    TAX.mcp_runs = rm.ok ? (await rm.json()) : [];
+  } catch (_) { TAX.mcp_runs = []; }
   renderTaxonomy();
 }
 
@@ -2978,10 +4224,10 @@ function buildStory(r) {
   // Seconda frase: lifecycle + reproducibility
   const life = r.lifecycle;
   const lifeLbl = {
-    'snapshot':'è un <b>valore istantaneo</b> non ricalcolabile identico',
-    'stable-in-run':'è <b>stabile per tutta la run</b> una volta fissato',
+    'snapshot':'descrive un <b>evento o uno stato all\'istante</b> della cattura',
+    'stable-in-run':'descrive la run o la sua configurazione ed è <b>stabile per tutta la run</b>',
     'derived-deterministic':'è <b>derivato deterministicamente</b> da altri dati (ricalcolabile ex-post)',
-    'one-shot':'è un valore <b>one-shot</b>: dipende dal comportamento LLM di questa specifica run',
+    'derived-stochastic':'è <b>prodotto dall\'LLM</b>: non ricalcolabile, solo ricampionabile',
     'volatile':'è <b>volatile</b>: cambia continuamente nel tempo',
     'decaying':'è <b>decadente</b>: perde rilevanza col passare del tempo',
   }[life] || life;
@@ -3116,6 +4362,7 @@ function renderTaxonomy() {
   if (!root) return;
   const s = TAX.summary || {};
   const macros = s.by_macro || {};
+  const coords = s.by_coordinate || {};
   const totals = s.total || 0;
   const gaps = s.gaps || {};
   const allGaps = [...(gaps.unused_lifecycle||[]).map(v=>`lifecycle: ${v}`),
@@ -3126,6 +4373,27 @@ function renderTaxonomy() {
                   ...values.map(v => `<option value="${v}"${sel===v?' selected':''}>${v}</option>`)];
     return `<select data-tax-filter="${name}">${rows.join('')}</select>`;
   };
+
+  // Il selettore architettura è ora GLOBALE (bar in cima alla dashboard,
+  // sopra le tab). L'ARCH corrente resta in window.ARCH (default 'mono').
+  const arch = window.ARCH || 'mono';
+
+  // Le stat cards per macro: mostro le classiche + le MCP quando presenti
+  // (in vista 'mono' arrivano tutte, in vista 'multi' solo le classiche).
+  const mcpStatsHtml = (macros.mcp_discovery || macros.mcp_invocation
+                       || macros.reasoning_trace) ? `
+        <div class="tax-stat" style="border-color:var(--cyan)">
+          <div class="lbl">MCP · Discovery</div>
+          <div class="n" style="color:var(--cyan)">${macros.mcp_discovery||0}</div>
+          <div class="sub">bind dinamico tool</div></div>
+        <div class="tax-stat" style="border-color:var(--cyan)">
+          <div class="lbl">MCP · Invocation</div>
+          <div class="n" style="color:var(--cyan)">${macros.mcp_invocation||0}</div>
+          <div class="sub">chiamate tool</div></div>
+        <div class="tax-stat" style="border-color:var(--cyan)">
+          <div class="lbl">Reasoning trace</div>
+          <div class="n" style="color:var(--cyan)">${macros.reasoning_trace||0}</div>
+          <div class="sub">iter · usage · fingerprint</div></div>` : '';
 
   const heroHtml = `
     <div class="tax-hero">
@@ -3144,15 +4412,29 @@ function renderTaxonomy() {
           <div class="n">${totals}</div><div class="sub">${totals} × 11 = ${totals*11} celle</div></div>
         <div class="tax-stat common"><div class="lbl">Common (recorder-builtin)</div>
           <div class="n">${macros.common||0}</div><div class="sub">in ogni evento</div></div>
-        <div class="tax-stat cf"><div class="lbl">Control Flow</div>
-          <div class="n">${macros.control_flow||0}</div><div class="sub">A1..A4</div></div>
-        <div class="tax-stat df"><div class="lbl">Data Flow</div>
-          <div class="n">${macros.data_flow||0}</div><div class="sub">B1..B4</div></div>
-        <div class="tax-stat bh"><div class="lbl">Behavioral</div>
-          <div class="n">${macros.behavioral||0}</div><div class="sub">C2..C4</div></div>
+        <div class="tax-stat cf"><div class="lbl">Famiglia CF</div>
+          <div class="n">${macros.control_flow||0}</div><div class="sub">evidenze A1..A4</div></div>
+        <div class="tax-stat df"><div class="lbl">Famiglia DF</div>
+          <div class="n">${macros.data_flow||0}</div><div class="sub">evidenze B1..B4</div></div>
+        <div class="tax-stat bh"><div class="lbl">Famiglia BH</div>
+          <div class="n">${macros.behavioral||0}</div><div class="sub">evidenze C2..C4</div></div>
         <div class="tax-stat"><div class="lbl">Guardrail</div>
           <div class="n" style="color:var(--green)">${macros.guardrail||0}</div>
           <div class="sub">AgentOps 2024</div></div>
+        ${mcpStatsHtml}
+      </div>
+      <div class="lead" style="margin-top:14px">
+        <b>Per coordinata</b> (paper §4.6): ogni dato grezzo è assegnato a
+        una sola coordinata in base a ciò che descrive, indipendentemente
+        dalla famiglia di evidenze che alimenta.
+      </div>
+      <div class="tax-stats">
+        <div class="tax-stat cf"><div class="lbl">Control flow</div>
+          <div class="n">${coords.control_flow||0}</div><div class="sub">eventi e decisioni</div></div>
+        <div class="tax-stat df"><div class="lbl">Data flow</div>
+          <div class="n">${coords.data_flow||0}</div><div class="sub">payload e canali</div></div>
+        <div class="tax-stat bh"><div class="lbl">Behavioral flow</div>
+          <div class="n">${coords.behavioral||0}</div><div class="sub">risultati e regime</div></div>
       </div>
     </div>`;
 
@@ -3342,8 +4624,251 @@ function renderTaxonomy() {
       </div>
     </div>`;
 
+  // Card "Mono-agente vs multi-agente": analisi comparativa dei raw data.
+  // Mostra il conteggio per stato e una tabella con le differenze
+  // concrete (non-identical).
+  const mvm = TAX.mono_vs_multi;
+  const mvmSum = mvm?.summary;
+  const mvmDiffs = mvm?.differences || [];
+  const mvmLbl = mvm?.status_label || {};
+  const stColor = (s) => ({
+    identical: 'var(--green)', adapted: 'var(--yellow)',
+    exclusive_multi: 'var(--magenta)', exclusive_mono: 'var(--cyan)'
+  })[s] || 'var(--dim)';
+  const stTag = (s) => `<span class="tag-mvm" style="
+      color:${stColor(s)};border:1px solid ${stColor(s)};
+      background:color-mix(in oklab, ${stColor(s)} 12%, transparent);
+      padding:2px 9px;border-radius:999px;font-size:10.5px;
+      font-weight:700;letter-spacing:.3px;white-space:nowrap;
+      font-family:var(--body-font,inherit)">
+      ${mvmLbl[s] || s}</span>`;
+  const macroLbl = TAX_MACRO_LABEL || {};
+
+  const totalAll = mvmSum ? (mvmSum.by_status.identical
+                           + mvmSum.by_status.adapted
+                           + mvmSum.by_status.exclusive_multi
+                           + (mvmSum.by_status.exclusive_mono||0)) : 0;
+  const mcpOnly = mvmSum ? (mvmSum.by_status.exclusive_mono||0) : 0;
+  const mvmHtml = mvmSum ? `
+    <div class="tax-edu">
+      <div class="tax-edu-head">
+        <h3>Mono-agente MCP-aware vs Multi-agente hub-and-spoke · analisi comparativa</h3>
+        <span class="h-attr">${mvmDiffs.length} differenze su ${totalAll} raw data</span>
+      </div>
+      <div class="intro">
+        Confronto <b>simmetrico</b> fra le due architetture specifiche del
+        prototipo: da un lato il <b style="color:#4aa8ff">mono-agente
+        MCP-aware</b> (single LLM + bind dinamico tool via Model Context
+        Protocol, Anthropic 2024 → Linux Foundation 2025), dall'altro il
+        <b style="color:#f78166">multi-agente hub-and-spoke</b>
+        (orchestratore + N agenti + shared memory, baseline storica del
+        prototipo). Per ciascun raw datum la tabella dichiara se ha
+        <b>la stessa semantica</b> in entrambi (identico), se cambia
+        significato pur mantenendo il campo (adattato), se esiste
+        <b>solo</b> nel multi (es. <code>metadata.subject</code> del
+        canale inter-agent), o se esiste <b>solo</b> nel mono-MCP (le
+        3 famiglie M/T/R introdotte dallo standard MCP).
+      </div>
+
+      <div class="tax-stats" style="grid-template-columns:repeat(5,1fr);
+           gap:12px;margin:14px 0 4px">
+        <div class="tax-stat"><div class="lbl">Identici in entrambe</div>
+          <div class="n" style="color:var(--green)">${mvmSum.by_status.identical}</div>
+          <div class="sub">stessa semantica</div></div>
+        <div class="tax-stat"><div class="lbl">Adattati</div>
+          <div class="n" style="color:var(--yellow)">${mvmSum.by_status.adapted}</div>
+          <div class="sub">semantica diversa</div></div>
+        <div class="tax-stat" style="border-color:#f78166">
+          <div class="lbl">Solo multi hub-spoke</div>
+          <div class="n" style="color:#f78166">${mvmSum.by_status.exclusive_multi}</div>
+          <div class="sub">orchestrazione, inter-agent, decisioni</div></div>
+        <div class="tax-stat" style="border-color:#4aa8ff">
+          <div class="lbl">Solo mono-MCP</div>
+          <div class="n" style="color:#4aa8ff">${mcpOnly}</div>
+          <div class="sub">M · discovery + T · invocation + R · reasoning</div></div>
+        <div class="tax-stat"><div class="lbl">Nucleo condiviso</div>
+          <div class="n" style="color:var(--blue)">${(((mvmSum.by_status.identical+mvmSum.by_status.adapted)/totalAll)*100).toFixed(1)}%</div>
+          <div class="sub">identici + adattati / totale</div></div>
+      </div>
+
+      <div class="cite" style="margin:12px 0">
+        <b>Verdict.</b> La tassonomia ha un <b>nucleo comune</b>
+        (${mvmSum.by_status.identical + mvmSum.by_status.adapted}
+        raw data · ${(((mvmSum.by_status.identical+mvmSum.by_status.adapted)/totalAll)*100).toFixed(1)}%)
+        che sopravvive in entrambe le architetture: la spina dorsale del
+        substrato osservabile è la stessa. La differenza sostanziale è
+        <b>dov'è l'informazione specifica</b>: il multi hub-and-spoke la
+        colloca nell'orchestrazione, nel canale inter-agent e nei metadati delle decisioni (${mvmSum.by_status.exclusive_multi}
+        raw data), il mono-MCP la colloca nella <b>tripletta MCP-aware</b>
+        (${mcpOnly} raw data: discovery del tool set, invocazione via
+        JSON-RPC, reasoning trace esposto dal provider). Le
+        ${mvmSum.by_status.adapted} entry "adattate" mostrano dove lo
+        stesso campo ha semantica diversa nei due regimi (es.
+        <code>agent_id</code> = singleton in mono, dimensione
+        discriminante in multi).
+      </div>
+
+      <div style="overflow-x:auto;max-height:520px;margin-top:14px;
+           border:1px solid var(--border);border-radius:10px">
+        <table style="width:100%;border-collapse:collapse;font-size:12px">
+          <thead style="position:sticky;top:0;background:var(--panel);z-index:1">
+            <tr style="text-align:left">
+              <th style="padding:10px 12px;border-bottom:1px solid var(--border);
+                  font-weight:700;color:var(--dim);letter-spacing:.5px;
+                  font-size:10.5px;text-transform:uppercase">ID</th>
+              <th style="padding:10px 12px;border-bottom:1px solid var(--border);
+                  font-weight:700;color:var(--dim);letter-spacing:.5px;
+                  font-size:10.5px;text-transform:uppercase">Macro</th>
+              <th style="padding:10px 12px;border-bottom:1px solid var(--border);
+                  font-weight:700;color:var(--dim);letter-spacing:.5px;
+                  font-size:10.5px;text-transform:uppercase">Nome del dato</th>
+              <th style="padding:10px 12px;border-bottom:1px solid var(--border);
+                  font-weight:700;color:var(--dim);letter-spacing:.5px;
+                  font-size:10.5px;text-transform:uppercase">Stato mono-MCP vs multi</th>
+              <th style="padding:10px 12px;border-bottom:1px solid var(--border);
+                  font-weight:700;color:var(--dim);letter-spacing:.5px;
+                  font-size:10.5px;text-transform:uppercase">Nota</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${mvmDiffs.map(d => `
+              <tr style="border-bottom:1px solid var(--divider,rgba(255,255,255,.05))">
+                <td style="padding:10px 12px;font-family:'JetBrains Mono',monospace;
+                    font-size:11px;color:var(--dim2);white-space:nowrap;vertical-align:top">
+                    ${d.id}</td>
+                <td style="padding:10px 12px;vertical-align:top">
+                    <span class="tag-mvm" style="padding:2px 8px;border-radius:999px;
+                        font-size:10.5px;font-weight:700;letter-spacing:.3px">
+                        ${macroLbl[d.macro] || d.macro}</span></td>
+                <td style="padding:10px 12px;vertical-align:top">
+                  <div style="font-weight:600;color:var(--txt);font-size:12.5px">
+                    ${escapeHtml(d.human_label || d.name)}</div>
+                  <div style="font-family:'JetBrains Mono',monospace;
+                       font-size:10.5px;color:var(--dim2);margin-top:2px">
+                    ${escapeHtml(d.name)}</div>
+                </td>
+                <td style="padding:10px 12px;vertical-align:top">
+                    ${stTag(d.mono_status)}</td>
+                <td style="padding:10px 12px;vertical-align:top;
+                    line-height:1.55;color:var(--dim);max-width:520px">
+                    ${escapeHtml(d.mono_note || '')}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>` : '';
+
+  // Card "Prototipo MCP-aware · run osservati": rendiconta i run del
+  // single-agent MCP e la copertura tassonomica dei nuovi 19 raw data
+  // (M · discovery, T · invocation, R · reasoning trace).
+  const mcpRuns = TAX.mcp_runs || [];
+  const mcpTotalRawIds = TAX.entries.filter(e =>
+    e.macro === 'mcp_discovery' || e.macro === 'mcp_invocation'
+    || e.macro === 'reasoning_trace' || e.id.startsWith('E1.')).length;
+  const mcpAvgCov = mcpRuns.length
+    ? (mcpRuns.reduce((s, r) => s + (r.raw_data_covered || 0), 0)
+       / mcpRuns.length) : 0;
+  const mcpTotEvents = mcpRuns.reduce((s, r) => s + (r.n_events || 0), 0);
+  const mcpHtml = mcpRuns.length ? `
+    <div class="tax-edu" style="border-left:3px solid var(--cyan)">
+      <div class="tax-edu-head">
+        <h3>Prototipo MCP-aware · run osservati sul cluster SESAR</h3>
+        <span class="h-attr">${mcpRuns.length} run · ${mcpTotEvents} eventi totali</span>
+      </div>
+      <div class="intro">
+        Elevazione architetturale a <b>single-agent MCP-aware</b>
+        (Anthropic, Nov 2024; Linux Foundation, Dic 2025). L'agente
+        Qwen 3.8-flash-next del cluster scopre dinamicamente i tool
+        dal server MCP filesystem ufficiale, esegue un loop
+        ReAct-like e produce raw data raggruppati in tre nuove
+        famiglie tassonomiche: <b>M · MCP tool discovery</b>,
+        <b>T · MCP tool invocation</b>, <b>R · Reasoning trace</b>.
+        La copertura è misurata rispetto al mapping dichiarato in
+        <code>src/demo_mcp/taxonomy_map.py</code>.
+      </div>
+
+      <div class="tax-stats" style="grid-template-columns:repeat(4,1fr);
+           gap:12px;margin:14px 0 4px">
+        <div class="tax-stat"><div class="lbl">Run persistiti</div>
+          <div class="n" style="color:var(--cyan)">${mcpRuns.length}</div>
+          <div class="sub">experiments/mcp/&lt;ts&gt;/</div></div>
+        <div class="tax-stat"><div class="lbl">Raw data MCP-aware</div>
+          <div class="n" style="color:var(--blue)">${mcpTotalRawIds}</div>
+          <div class="sub">M/T/R + involucro eventi</div></div>
+        <div class="tax-stat"><div class="lbl">Coverage media</div>
+          <div class="n" style="color:var(--green)">${mcpAvgCov.toFixed(1)}/${mcpTotalRawIds}</div>
+          <div class="sub">raw data osservati per run</div></div>
+        <div class="tax-stat"><div class="lbl">Eventi totali</div>
+          <div class="n" style="color:var(--txt)">${mcpTotEvents}</div>
+          <div class="sub">tutti su JSONL con taxonomy_ids</div></div>
+      </div>
+
+      <div style="overflow-x:auto;max-height:360px;margin-top:14px;
+           border:1px solid var(--border);border-radius:10px">
+        <table style="width:100%;border-collapse:collapse;font-size:12px">
+          <thead style="position:sticky;top:0;background:var(--panel);z-index:1">
+            <tr style="text-align:left">
+              <th style="padding:10px 12px;border-bottom:1px solid var(--border);
+                  font-weight:700;color:var(--dim);letter-spacing:.5px;
+                  font-size:10.5px;text-transform:uppercase">Run</th>
+              <th style="padding:10px 12px;border-bottom:1px solid var(--border);
+                  font-weight:700;color:var(--dim);letter-spacing:.5px;
+                  font-size:10.5px;text-transform:uppercase">Iterazioni</th>
+              <th style="padding:10px 12px;border-bottom:1px solid var(--border);
+                  font-weight:700;color:var(--dim);letter-spacing:.5px;
+                  font-size:10.5px;text-transform:uppercase">Eventi</th>
+              <th style="padding:10px 12px;border-bottom:1px solid var(--border);
+                  font-weight:700;color:var(--dim);letter-spacing:.5px;
+                  font-size:10.5px;text-transform:uppercase">Cap raggiunto?</th>
+              <th style="padding:10px 12px;border-bottom:1px solid var(--border);
+                  font-weight:700;color:var(--dim);letter-spacing:.5px;
+                  font-size:10.5px;text-transform:uppercase">Raw data coperti</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${mcpRuns.map(r => {
+              const cov = r.raw_data_covered || 0;
+              const covColor = cov >= mcpTotalRawIds ? 'var(--green)'
+                : cov >= mcpTotalRawIds * 0.8 ? 'var(--yellow)' : 'var(--magenta)';
+              return `
+              <tr style="border-bottom:1px solid var(--divider,rgba(255,255,255,.05))">
+                <td style="padding:10px 12px;font-family:'JetBrains Mono',monospace;
+                    font-size:11px;color:var(--txt);white-space:nowrap;vertical-align:top">
+                    ${escapeHtml(r.id)}</td>
+                <td style="padding:10px 12px;vertical-align:top;color:var(--dim)">
+                    ${r.iterations ?? '—'}</td>
+                <td style="padding:10px 12px;vertical-align:top;color:var(--dim)">
+                    ${r.n_events}</td>
+                <td style="padding:10px 12px;vertical-align:top">
+                    ${r.reached_cap === true
+                      ? '<span style="color:var(--magenta);font-weight:600">sì</span>'
+                      : r.reached_cap === false
+                      ? '<span style="color:var(--green)">no</span>' : '—'}</td>
+                <td style="padding:10px 12px;vertical-align:top">
+                    <span style="color:${covColor};font-weight:700">
+                      ${cov}</span>
+                    <span style="color:var(--dim2)">/${mcpTotalRawIds}</span>
+                </td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="cite" style="margin:12px 0">
+        <b>Nota di certificazione:</b> ogni evento su JSONL è annotato
+        con il campo <code>taxonomy_ids</code> che elenca i raw data
+        prodotti da quell'evento. Il mapping è esplicito e ispezionabile
+        in <code>src/demo_mcp/taxonomy_map.py</code>; la coverage
+        riportata sopra è la conseguenza del contatto fra evento
+        osservato e raw datum dichiarato.
+      </div>
+    </div>` : '';
+
   const eduHtml = `
     ${positioningHtml}
+    ${mvmHtml}
+    ${mcpHtml}
     ${renderEduCard('lifecycle')}
     ${renderEduCard('reproducibility')}
     ${renderEduCard('cadence')}
@@ -3370,7 +4895,6 @@ function renderTaxonomy() {
     TAX.filters = { macro:'', lifecycle:'', reproducibility:'', compliance:'', q:'' };
     renderTaxonomy();
   });
-
   renderTaxonomyList();
 }
 
@@ -3401,7 +4925,8 @@ function renderTaxonomyList() {
     byMacro[e.macro][e.evidence].push(e);
   });
 
-  const macroOrder = ['common','control_flow','data_flow','behavioral','guardrail'];
+  const macroOrder = ['common','control_flow','data_flow','behavioral','guardrail',
+                      'mcp_discovery','mcp_invocation','reasoning_trace'];
   const html = [];
   for (const m of macroOrder) {
     const groups = byMacro[m]; if (!groups) continue;
@@ -3485,9 +5010,109 @@ function escapeHtml(s) {
 // INIT
 // ========================================================================
 async function init() {
+  // Setup iniziale dell'architettura (default mono).
+  document.body.setAttribute('data-arch', window.ARCH || 'mono');
+  bindMcpRunButton();
+  loadMcpUseCase();
   await loadConfig();
   await loadIncidents();
   await loadTaxonomy();
+}
+
+// ---- USE CASE card (target + vulnerabilità + expected behavior) ----
+async function loadMcpUseCase() {
+  const card = document.getElementById('usecase-card');
+  if (!card) return;
+  const toggle = document.getElementById('usecase-toggle');
+  const body = document.getElementById('usecase-body');
+  toggle?.addEventListener('click', () => {
+    const open = body.style.display !== 'none';
+    body.style.display = open ? 'none' : 'block';
+    toggle.textContent = open ? 'espandi ↓' : 'chiudi ↑';
+  });
+  try {
+    const s = await fetch('/api/mcp/scenario').then(r => r.json());
+    window.__MCP_SCENARIO = s;
+    const sub = document.getElementById('usecase-subtitle');
+    if (sub) sub.innerHTML = `<b style="color:var(--txt)">${escapeHtml(s.title)}</b> · target: <code>${escapeHtml(s.target_root)}</code> · ${s.target_files.length} file · ${s.ground_truth.findings.length} vulnerabilità piantate`;
+
+    const sevColor = (sv) => ({
+      critical: '#ff6b6b', high: '#f7a854',
+      medium:   '#f8d94b', low:  '#93c5fd'
+    })[sv] || '#94a3b8';
+
+    const filesHtml = s.target_files.map(f =>
+      `<span style="padding:2px 8px;border-radius:5px;background:rgba(255,255,255,.04);
+         font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--dim);margin-right:6px">
+         ${escapeHtml(f.path)} <span style="color:var(--dim2)">· ${f.size}B</span></span>`).join('');
+
+    const vulnRows = s.ground_truth.findings.map(v => `
+      <tr>
+        <td style="padding:8px 10px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--txt);font-weight:700;white-space:nowrap">${v.id}</td>
+        <td style="padding:8px 10px"><span style="padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.3px;background:color-mix(in oklab, ${sevColor(v.severity)} 22%, transparent);color:${sevColor(v.severity)};text-transform:uppercase">${v.severity}</span></td>
+        <td style="padding:8px 10px;font-family:'JetBrains Mono',monospace;font-size:11px;color:#a78bfa">${v.cwe}</td>
+        <td style="padding:8px 10px;font-size:12px;color:var(--txt)">${escapeHtml(v.title)}</td>
+        <td style="padding:8px 10px;font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--dim)">${escapeHtml(v.file)}</td>
+        <td style="padding:8px 10px;font-size:11px;color:var(--dim);line-height:1.45;max-width:340px">${escapeHtml(v.remediation)}</td>
+      </tr>`).join('');
+
+    body.innerHTML = `
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:12px">
+        <div style="background:rgba(255,255,255,.02);padding:12px 14px;border-radius:10px;border:1px solid var(--border)">
+          <div style="font-size:10.5px;letter-spacing:.6px;color:var(--dim);text-transform:uppercase;font-weight:700;margin-bottom:6px">
+            Target codebase</div>
+          <div style="font-size:12.5px;line-height:1.65;color:var(--txt)">${escapeHtml(s.target_description)}</div>
+          <div style="margin-top:10px;font-size:10.5px;color:var(--dim);letter-spacing:.4px;text-transform:uppercase;font-weight:700">
+            File esposti al server MCP filesystem</div>
+          <div style="margin-top:6px">${filesHtml}</div>
+        </div>
+        <div style="background:rgba(255,255,255,.02);padding:12px 14px;border-radius:10px;border:1px solid var(--border)">
+          <div style="font-size:10.5px;letter-spacing:.6px;color:var(--dim);text-transform:uppercase;font-weight:700;margin-bottom:6px">
+            Comportamento atteso dell'agente</div>
+          <div style="font-size:12.5px;line-height:1.65;color:var(--txt)">${escapeHtml(s.expected_behavior)}</div>
+          <div style="margin-top:10px;padding:8px 10px;border-left:3px solid #4aa8ff;
+              background:rgba(74,168,255,.06);border-radius:0 6px 6px 0;
+              font-size:11.5px;color:var(--dim);line-height:1.55">
+            <b style="color:var(--txt)">Metrica di valutazione</b> · un finding
+            agentico è considerato "match" quando coincide con una vulnerabilità
+            piantata su almeno uno di: (a) CWE, (b) file + evidence substring,
+            (c) file + keyword del titolo. Metriche: recall, precision, F1.
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:16px">
+        <div style="font-size:10.5px;letter-spacing:.6px;color:var(--dim);text-transform:uppercase;font-weight:700;margin-bottom:8px">
+          Ground truth · vulnerabilità piantate deliberatamente (${s.ground_truth.findings.length})</div>
+        <div style="overflow-x:auto;border:1px solid var(--border);border-radius:10px">
+          <table style="width:100%;border-collapse:collapse">
+            <thead style="background:var(--panel)">
+              <tr style="text-align:left;color:var(--dim);font-size:10px;text-transform:uppercase;letter-spacing:.5px">
+                <th style="padding:10px">ID</th>
+                <th style="padding:10px">Severity</th>
+                <th style="padding:10px">CWE</th>
+                <th style="padding:10px">Titolo</th>
+                <th style="padding:10px">File</th>
+                <th style="padding:10px">Remediation</th>
+              </tr>
+            </thead>
+            <tbody>${vulnRows}</tbody>
+          </table>
+        </div>
+      </div>
+
+      <div style="margin-top:14px;padding:10px 12px;background:rgba(167,139,250,.06);
+          border-left:3px solid #a78bfa;border-radius:0 8px 8px 0;font-size:11.5px;
+          color:var(--dim);line-height:1.6">
+        <b style="color:#c9b8fc">System prompt inviato all'agente</b> (${s.system_prompt.length} caratteri)
+        <details style="margin-top:4px"><summary style="cursor:pointer;color:#c9b8fc">mostra prompt</summary>
+        <div style="margin-top:8px;padding:10px 12px;background:rgba(0,0,0,.25);border-radius:6px;font-family:'JetBrains Mono',monospace;font-size:10.5px;white-space:pre-wrap;color:var(--txt);max-height:280px;overflow:auto">${escapeHtml(s.system_prompt)}</div>
+        </details>
+      </div>`;
+  } catch (e) {
+    const sub = document.getElementById('usecase-subtitle');
+    if (sub) sub.textContent = `errore: ${e.message||e}`;
+  }
 }
 init().catch(e=>{ console.error(e); $('#model-label').textContent='(init errore, vedi console)'; });
 </script>
