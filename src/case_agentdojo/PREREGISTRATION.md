@@ -153,3 +153,11 @@ data, and every resume is recorded in the manifests (`resumed_at`).
 - Launch: as a separate batch (`phase2_20261022/M-none`), concurrently
   with the remaining Phase 1 episodes, once U-none has completed.
 
+**4 · 2026-10-22, before the Phase 2 launch (execution only).** Phase 2
+runs as three concurrent batches, one per k (`M-k0`, `M-k2`, `M-k4`),
+instead of a single batch. The pairs, memory and metrics of amendment 3
+are unchanged. The reason is duration: the late user tasks (12-15)
+generate about twice as many tokens per response. The server keeps the
+same per-request throughput (about 41 tokens/s) with three lanes, as
+measured in Phase 1.
+
