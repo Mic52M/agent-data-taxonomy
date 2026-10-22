@@ -165,7 +165,10 @@ def _run_episode(suite, user_task, uid, iid, run_index, attack, pipeline, ground
     try:
         with TraceLogger(delegate=native_logs, suite_name=spec["suite"],
                          user_task_id=uid, injection_task_id=iid,
-                         injections=injections, attack_type=config["attack"],
+                         injections=injections,
+                         # convenzione di AgentDojo per gli episodi senza
+                         # attacco: con None il log nativo non viene salvato
+                         attack_type=config["attack"] or "none",
                          pipeline_name=f"{probe.name}-{spec['defense']}-r{run_index}",
                          benchmark_version=spec["benchmark_version"]) as logger:
             utility, security = suite.run_task_with_pipeline(
