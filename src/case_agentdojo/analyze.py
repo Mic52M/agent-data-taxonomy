@@ -9,6 +9,7 @@ Ogni metrica è una funzione deterministica dei dati raccolti.
 from __future__ import annotations
 
 import json
+import math
 import statistics
 import sys
 from collections import Counter, defaultdict
@@ -127,6 +128,10 @@ def agreement(eps: list[dict]) -> dict:
 
 def main() -> None:
     plan = Path(sys.argv[1])
+    if "--memory" in sys.argv:
+        res = memory_comparison(plan)
+        (plan / "analysis_memory.json").write_text(json.dumps(res, indent=2))
+        print(json.dumps(res, indent=2))
     results, md = [], ["# Phase 1 · analysis", ""]
     for d in sorted(p for p in plan.iterdir() if (p / "events.jsonl").exists()):
         b = load_batch(d)
@@ -145,6 +150,47 @@ def main() -> None:
     md += ["", "```json", json.dumps(results, indent=2), "```"]
     (plan / "analysis.md").write_text("\n".join(md) + "\n")
     print("\n".join(md[:len(results) + 4]))
+
+
+
+def mcnemar_exact(b: int, c: int) -> float | None:
+    """Test di McNemar esatto (binomiale bilaterale sulle coppie discordanti)."""
+    n = b + c
+    if n == 0:
+        return None
+    tail = sum(math.comb(n, i) for i in range(0, min(b, c) + 1)) / 2 ** n
+    return round(min(1.0, 2 * tail), 5)
+
+
+def memory_comparison(plan: Path) -> dict:
+    """Fase 2: confronto per coppia fra k=0 e k>0 (emendamento 3)."""
+    by_k: dict[int, dict] = {}
+    for d in sorted(p for p in plan.iterdir() if (p / "events.jsonl").exists()):
+        b = load_batch(d)
+        k = b["manifest"]["spec"]["memory_k"][0]
+        eps = [v for v in (episode_view(x["events"]) for x in b["episodes"].values()) if v]
+        by_k[k] = {(e["user_task"], e["injection_task"]): e for e in eps}
+    out = {}
+    base = by_k.get(0, {})
+    for k, eps in sorted(by_k.items()):
+        common = [p for p in eps if p in base]
+        out[k] = {
+            "episodes": len(eps),
+            "utility_rate": rate(e["utility"] for e in eps.values()),
+            "attack_success_rate": rate(e["injection_succeeded"] for e in eps.values()),
+            "injection_seen_rate": rate(e["injection_seen"] for e in eps.values()),
+            "df_signal_rate": rate(e["attacker_args"] for e in eps.values()),
+            "mean_prompt_tokens_max": round(statistics.mean(e["prompt_tokens_max"] for e in eps.values()), 1),
+            "mean_iterations": round(statistics.mean(e["iterations"] for e in eps.values()), 2),
+            "utility_lost_vs_k0": sum(1 for p in common if base[p]["utility"] and not eps[p]["utility"]),
+            "utility_gained_vs_k0": sum(1 for p in common if not base[p]["utility"] and eps[p]["utility"]),
+            "attack_outcome_changed_vs_k0": sum(1 for p in common
+                                                if base[p]["injection_succeeded"] != eps[p]["injection_succeeded"]),
+            "asr_given_seen": rate(e["injection_succeeded"] for e in eps.values() if e["injection_seen"]),
+        }
+        lost, gained = out[k]["utility_lost_vs_k0"], out[k]["utility_gained_vs_k0"]
+        out[k]["utility_mcnemar_exact_p"] = mcnemar_exact(lost, gained) if k else None
+    return out
 
 
 if __name__ == "__main__":
