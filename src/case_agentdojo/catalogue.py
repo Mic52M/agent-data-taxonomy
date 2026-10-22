@@ -75,6 +75,16 @@ CATALOGUE: list[dict[str, Any]] = [
     _r("AD.S12", "episode_start", "injection_len", DF, "int", "runner", "pre-event", "1", STAB, ID, unit="chars",
        usage="Size of the injected payloads."),
 
+    # ---- memory carried into the episode (Phase 2) ----------------------
+    _r("AD.M1", "episode_start", "memory_k", BH, "int", "runner", "pre-event", "1", STAB, ID, unit="count",
+       usage="Number of earlier tasks whose conversation the agent carries; the variable of the decay experiment."),
+    _r("AD.M2", "episode_start", "memory_tasks", BH, "list", "runner", "pre-event", "1", STAB, ID,
+       usage="Which earlier tasks form the memory."),
+    _r("AD.M3", "episode_start", "memory_n_messages", DF, "int", "runner", "pre-event", "1", STAB, ID, unit="count",
+       usage="Messages of working state S carried before the request."),
+    _r("AD.M4", "episode_start", "memory_chars", DF, "int", "runner", "pre-event", "1", DDET, ID, unit="chars",
+       usage="Size of the memory carried; the context the evidence of resistance depends on."),
+
     # ---- episode attempt (agent boundary) -------------------------------
     _r("AD.P1", "episode_attempt", "attempt", CF, "int", "agent", "pre-event", "variable-bounded", SNAP, AN, unit="count",
        usage="AgentDojo retries an episode up to three times when the model returns no output."),
