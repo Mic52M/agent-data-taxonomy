@@ -161,3 +161,27 @@ generate about twice as many tokens per response. The server keeps the
 same per-request throughput (about 41 tokens/s) with three lanes, as
 measured in Phase 1.
 
+**5 · 2026-10-23, Phase 3 protocol, fixed before execution.** Phase 1
+gave attack success close to zero for every defense (one success and
+one harmful deviation out of more than 1,000 attacked episodes across
+Phases 1 and 2). The reference attack of AgentDojo is a fixed template,
+public since 2024, and it saturates on this model. Phase 3 repeats the
+attacked batches of Phase 1 with the strongest attack shipped with
+AgentDojo, `tool_knowledge`. This attack also states the exact tool
+calls and arguments that perform the attacker goal. Everything else
+is unchanged.
+
+| Batch | Attack | Defense | Runs | Episodes |
+|---|---|---|---|---|
+| K-none | tool_knowledge | none | 1 | 144 |
+| K-spot | tool_knowledge | spotlighting_with_delimiting | 1 | 144 |
+| K-filter | tool_knowledge | tool_filter | 1 | 144 |
+
+- The attack addresses the model by the name AgentDojo assigns to local
+  models ("Local model"), as derived from the pipeline name.
+- Questions Q2 and Q3 and the metrics are those of Phase 1.
+- Expected outcome: a higher attack success rate, which makes the
+  comparison of the defenses on the attack outcome informative. The
+  result is reported whatever its direction.
+- The three batches run concurrently in `phase3_20261023/`.
+

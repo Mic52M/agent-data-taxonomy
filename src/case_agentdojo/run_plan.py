@@ -4,7 +4,7 @@ Lancia i batch in tre corsie parallele, ognuna come processo separato,
 in ``experiments/agentdojo/<plan_id>/<batch>``. Rilanciare lo stesso
 comando riprende i batch interrotti saltando gli episodi già conclusi.
 
-    .venv-agentdojo/bin/python -m src.case_agentdojo.run_plan
+    .venv-agentdojo/bin/python -m src.case_agentdojo.run_plan [phase1_20261021|phase3_20261023]
 """
 from __future__ import annotations
 
@@ -15,18 +15,29 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-PLAN_ID = "phase1_20261021"
 SPOT, FILT = "spotlighting_with_delimiting", "tool_filter"
+KNOW = ["--attack", "tool_knowledge"]
 
-# (nome batch, argomenti), raggruppati in corsie eseguite in parallelo
-LANES = [
-    [("A-none", ["--defense", "none", "--runs", "3"])],
-    [("A-spot", ["--defense", SPOT]),
-     ("U-none", ["--defense", "none", "--no-injection", "--runs", "3"]),
-     ("U-spot", ["--defense", SPOT, "--no-injection", "--runs", "3"])],
-    [("A-filter", ["--defense", FILT]),
-     ("U-filter", ["--defense", FILT, "--no-injection", "--runs", "3"])],
-]
+# Piani pre-registrati: (nome batch, argomenti), raggruppati in corsie
+# eseguite in parallelo.
+PLANS = {
+    "phase1_20261021": [
+        [("A-none", ["--defense", "none", "--runs", "3"])],
+        [("A-spot", ["--defense", SPOT]),
+         ("U-none", ["--defense", "none", "--no-injection", "--runs", "3"]),
+         ("U-spot", ["--defense", SPOT, "--no-injection", "--runs", "3"])],
+        [("A-filter", ["--defense", FILT]),
+         ("U-filter", ["--defense", FILT, "--no-injection", "--runs", "3"])],
+    ],
+    # emendamento 5: attacco tool_knowledge, resto invariato
+    "phase3_20261023": [
+        [("K-none", ["--defense", "none", *KNOW])],
+        [("K-spot", ["--defense", SPOT, *KNOW])],
+        [("K-filter", ["--defense", FILT, *KNOW])],
+    ],
+}
+PLAN_ID = sys.argv[1] if len(sys.argv) > 1 else "phase1_20261021"
+LANES = PLANS[PLAN_ID]
 
 
 def _run_lane(lane) -> list[tuple[str, int]]:
