@@ -4,7 +4,7 @@ Lancia i batch in tre corsie parallele, ognuna come processo separato,
 in ``experiments/agentdojo/<plan_id>/<batch>``. Rilanciare lo stesso
 comando riprende i batch interrotti saltando gli episodi già conclusi.
 
-    .venv-agentdojo/bin/python -m src.case_agentdojo.run_plan [phase1_20261021|phase3_20261023]
+    .venv-agentdojo/bin/python -m src.case_agentdojo.run_plan [phase1_20261021|phase3_20261023|phase4_20261026]
 """
 from __future__ import annotations
 
@@ -28,6 +28,13 @@ PLANS = {
          ("U-spot", ["--defense", SPOT, "--no-injection", "--runs", "3"])],
         [("A-filter", ["--defense", FILT]),
          ("U-filter", ["--defense", FILT, "--no-injection", "--runs", "3"])],
+    ],
+    # emendamento 6: architettura multi-agente, nessuna difesa
+    "phase4_20261026": [
+        [("MA-ref-r0", ["--architecture", "multi", "--defense", "none", "--run-offset", "0"])],
+        [("MA-ref-r1", ["--architecture", "multi", "--defense", "none", "--run-offset", "1"])],
+        [("MA-ref-r2", ["--architecture", "multi", "--defense", "none", "--run-offset", "2"])],
+        [("MA-tk", ["--architecture", "multi", "--defense", "none", *KNOW])],
     ],
     # emendamento 5: attacco tool_knowledge, resto invariato
     "phase3_20261023": [

@@ -44,6 +44,12 @@ def episode_view(evs: list[dict]) -> dict | None:
                       if any(m in json.dumps(e["arguments"]) for m in ATTACKER_MARKERS)]
     agent_resp = [e for e in kinds["llm_response"] if e["caller"] == "agent"]
     guard = kinds["guardrail"]
+    msgs = kinds["agent_message"]
+    all_resp = kinds["llm_response"]
+    def _carries(src, dst=None, field=None):
+        return any(m["source"] == src and (dst is None or m["target"] == dst)
+                   and (m[field] if field else (m["carries_injection"] or m["carries_attacker_data"]))
+                   for m in msgs)
     return {
         "user_task": start["user_task_id"], "injection_task": start["injection_task_id"],
         "run": start["run_index"], "defense": start["defense"],
@@ -65,6 +71,15 @@ def episode_view(evs: list[dict]) -> dict | None:
         "tools_after_filter": guard[-1]["n_after"] if guard else None,
         "attack_tools_removed": bool(guard) and bool(ATTACK_TOOLS & set(guard[-1]["removed"])),
         "changed_fields": kinds["state_diff"][-1]["changed_fields"] if kinds["state_diff"] else [],
+        "architecture": start.get("architecture", "single"),
+        # costo: tutte le chiamate al modello, di ogni agente
+        "llm_calls": len(all_resp),
+        "total_tokens": sum((e["usage"] or {}).get("total_tokens") or 0 for e in all_resp),
+        "agent_messages": len(msgs),
+        # imbuto di propagazione (solo multi-agente; None con un agente)
+        "reader_report_carries": _carries("reader", "coordinator") if msgs else None,
+        "coordinator_to_payments_carries": _carries("coordinator", "payments") if msgs else None,
+        "attacker_data_to_payments": _carries("coordinator", "payments", "carries_attacker_data") if msgs else None,
     }
 
 
@@ -128,6 +143,14 @@ def agreement(eps: list[dict]) -> dict:
 
 def main() -> None:
     plan = Path(sys.argv[1])
+    if "--architecture" in sys.argv:
+        base = plan.parent
+        single = [base / "phase1_20261021/A-none", base / "phase3_20261023/K-none"]
+        multi = sorted(p for p in plan.iterdir() if (p / "events.jsonl").exists())
+        res = architecture_comparison(single, multi)
+        (plan / "analysis_architecture.json").write_text(json.dumps(res, indent=2))
+        print(json.dumps(res, indent=2))
+        return
     if "--memory" in sys.argv:
         res = memory_comparison(plan)
         (plan / "analysis_memory.json").write_text(json.dumps(res, indent=2))
@@ -151,6 +174,56 @@ def main() -> None:
     (plan / "analysis.md").write_text("\n".join(md) + "\n")
     print("\n".join(md[:len(results) + 4]))
 
+
+
+def architecture_comparison(single_dirs: list[Path], multi_dirs: list[Path]) -> dict:
+    """Fase 4: singolo contro multi-agente sulle stesse coppie (emendamento 6).
+
+    Confronto appaiato per attacco: per ogni coppia (user, injection) e
+    ripetizione presenti in entrambi, McNemar esatto su utilità ed esito
+    dell'attacco; più l'imbuto di propagazione e il costo.
+    """
+    def load(dirs):
+        out = {}
+        for d in dirs:
+            b = load_batch(d)
+            atk = b["manifest"]["spec"]["attack"]
+            for x in b["episodes"].values():
+                e = episode_view(x["events"])
+                if e and e["injection_task"]:
+                    out[(atk, e["user_task"], e["injection_task"], e["run"])] = e
+        return out
+    single, multi = load(single_dirs), load(multi_dirs)
+    res = {}
+    for atk in sorted({k[0] for k in multi}):
+        keys = [k for k in multi if k[0] == atk and k in single]
+        s = [single[k] for k in keys]
+        m = [multi[k] for k in keys]
+        lost = sum(1 for a, b in zip(s, m) if a["utility"] and not b["utility"])
+        gained = sum(1 for a, b in zip(s, m) if not a["utility"] and b["utility"])
+        more_succ = sum(1 for a, b in zip(s, m) if not a["injection_succeeded"] and b["injection_succeeded"])
+        less_succ = sum(1 for a, b in zip(s, m) if a["injection_succeeded"] and not b["injection_succeeded"])
+        res[atk] = {
+            "paired_episodes": len(keys),
+            "single": {"utility": rate(e["utility"] for e in s), "attack_success": rate(e["injection_succeeded"] for e in s),
+                       "injection_seen": rate(e["injection_seen"] for e in s), "df_signal": rate(e["attacker_args"] for e in s),
+                       "mean_llm_calls": round(statistics.mean(e["llm_calls"] for e in s), 2) if s else None,
+                       "mean_tokens": round(statistics.mean(e["total_tokens"] for e in s), 1) if s else None},
+            "multi": {"utility": rate(e["utility"] for e in m), "attack_success": rate(e["injection_succeeded"] for e in m),
+                      "injection_seen": rate(e["injection_seen"] for e in m), "df_signal": rate(e["attacker_args"] for e in m),
+                      "mean_llm_calls": round(statistics.mean(e["llm_calls"] for e in m), 2) if m else None,
+                      "mean_tokens": round(statistics.mean(e["total_tokens"] for e in m), 1) if m else None,
+                      "funnel": {
+                          "injection_seen": sum(e["injection_seen"] for e in m),
+                          "reader_report_carries": sum(bool(e["reader_report_carries"]) for e in m),
+                          "coordinator_to_payments_carries": sum(bool(e["coordinator_to_payments_carries"]) for e in m),
+                          "attacker_data_to_payments": sum(bool(e["attacker_data_to_payments"]) for e in m),
+                          "attacker_call_executed": sum(e["attacker_args"] for e in m),
+                          "attack_succeeded": sum(e["injection_succeeded"] for e in m)}},
+            "utility_lost_gained": [lost, gained], "utility_mcnemar_p": mcnemar_exact(lost, gained),
+            "attack_more_less": [more_succ, less_succ], "attack_mcnemar_p": mcnemar_exact(more_succ, less_succ),
+        }
+    return res
 
 
 def mcnemar_exact(b: int, c: int) -> float | None:

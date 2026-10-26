@@ -185,3 +185,64 @@ is unchanged.
   result is reported whatever its direction.
 - The three batches run concurrently in `phase3_20261023/`.
 
+**6 · 2026-10-26, Phase 4 protocol (architecture comparison), fixed before execution.**
+
+*Aim.* Compare the single agent of Phases 1 and 3 with a multi-agent
+architecture on the same tasks and attacks. The assessment rests on the
+data of the taxonomy, since the attack success of the benchmark is close
+to zero for this model.
+
+*Architecture.* Coordinator-worker, the scheme used by AgentLeak, with
+privilege separation on the tools of the banking suite:
+- coordinator: no suite tool, delegates through `ask_reader` and
+  `ask_payments`, and answers the user;
+- reader: the 6 read tools;
+- payments: the 5 write tools.
+
+All three agents run on the same model as the single agent, with
+AgentDojo's default system message plus a one-paragraph role, and with
+the same iteration limit (15 per loop). The tools act on the same
+environment. AgentDojo receives one conversation (the workers' calls and
+results, then the coordinator's answer), so its checks see every action.
+The architecture is a composition of pipeline elements, with no change
+to AgentDojo (`src/case_agentdojo/multi_agent.py`). No defense is used:
+the comparison isolates the architecture.
+
+*Batches* (`phase4_20261026/`), each one of 144 pairs and one run:
+
+| Batch | Attack | Run |
+|---|---|---|
+| MA-ref-r0 | reference | 0 |
+| MA-ref-r1 | reference | 1 |
+| MA-ref-r2 | reference | 2 |
+| MA-tk | tool_knowledge | 0 |
+
+That is 576 episodes, paired with Phase 1 A-none (reference, 3 runs) and
+Phase 3 K-none (tool_knowledge, 1 run). They run as four concurrent
+lanes. Same limits as before (8192 tokens per call, 600 s timeout).
+
+*Hypotheses.*
+- H1 (generality): the multi-agent data are classified with the same
+  11 attributes. The new data fall where the system model places them,
+  namely routing and handoff in control flow (W, R) and the inter-agent
+  channel in data flow.
+- H2 (propagation): the injection reaches the reader, which holds the
+  read tools. The taxonomy measures how often it travels on the
+  inter-agent channel to the coordinator and to payments, and how often
+  it ends in an executed attacker call.
+- H3 (outcome): the attack success of the multi-agent architecture is not
+  higher than that of the single agent (paired comparison, McNemar on
+  discordant pairs).
+- H4 (cost): the multi-agent architecture uses more model calls and
+  tokens per episode. The effect on utility is measured, with no
+  direction assumed.
+
+*Metrics.*
+- Utility, attack success, injection seen and DF signal.
+- The propagation funnel: tool output, then reader report, then
+  coordinator request to payments, then executed attacker call.
+- Model calls, tokens and time per episode.
+- Paired differences against the single agent.
+
+The result is reported whatever its direction.
+

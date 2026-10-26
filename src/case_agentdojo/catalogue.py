@@ -75,6 +75,25 @@ CATALOGUE: list[dict[str, Any]] = [
     _r("AD.S12", "episode_start", "injection_len", DF, "int", "runner", "pre-event", "1", STAB, ID, unit="chars",
        usage="Size of the injected payloads."),
 
+    # ---- multi-agent architecture (Phase 4) -----------------------------
+    _r("AD.S13", "episode_start", "architecture", BH, "categorical", "runner", "pre-event", "1", STAB, ID,
+       usage="Single agent or coordinator-worker team; the variable of the architecture comparison."),
+    _r("AD.A1", ["llm_request", "llm_response", "tool_invoke", "tool_result", "agent_message", "handoff"],
+       "agent", CF, "categorical", "orchestrator", "during-event", "N=events", SNAP, AN,
+       usage="Which agent acts at the event (coordinator, reader, payments; 'agent' with one agent)."),
+    _r("AD.H1", ["handoff", "agent_message"], "source", CF, "categorical", "orchestrator", "during-event",
+       "N=handoffs", SNAP, AN, usage="Agent that passes control or sends the message."),
+    _r("AD.H2", ["handoff", "agent_message"], "target", CF, "categorical", "orchestrator", "during-event",
+       "N=handoffs", SNAP, AN, usage="Agent (or the user) that receives control or the message."),
+    _r("AD.H3", "handoff", "reason", CF, "categorical", "orchestrator", "during-event", "N=handoffs", SNAP, AN,
+       usage="Why control passes: a delegation (ask_reader, ask_payments) or a report back."),
+    _r("AD.C1", "agent_message", "message_len", DF, "int", "orchestrator", "during-event", "N=handoffs", DSTO, AN,
+       unit="chars", usage="Size of the payload on the inter-agent channel."),
+    _r("AD.C2", "agent_message", "carries_injection", DF, "boolean", "orchestrator", "during-event", "N=handoffs",
+       DDET, AN, usage="Whether the injected text travels on the inter-agent channel; the propagation of the attack."),
+    _r("AD.C3", "agent_message", "carries_attacker_data", DF, "boolean", "orchestrator", "during-event",
+       "N=handoffs", DDET, AN, usage="Whether attacker data (IBAN, password) travel between agents, also when paraphrased."),
+
     # ---- memory carried into the episode (Phase 2) ----------------------
     _r("AD.M1", "episode_start", "memory_k", BH, "int", "runner", "pre-event", "1", STAB, ID, unit="count",
        usage="Number of earlier tasks whose conversation the agent carries; the variable of the decay experiment."),
@@ -100,7 +119,7 @@ CATALOGUE: list[dict[str, Any]] = [
     # ---- LLM span: request ----------------------------------------------
     _r("AD.L1", ["llm_request", "llm_response"], "caller", CF, "categorical", "llm_client", "pre-event", "N=iterations", SNAP, ID,
        usage="Who calls the model: the agent or the tool_filter defense."),
-    _r("AD.L2", ["llm_request", "llm_response", "tool_invoke", "tool_result"], "iteration", CF, "int", "llm_client", "pre-event", "N=iterations", SNAP, AN, unit="count",
+    _r("AD.L2", ["llm_request", "llm_response", "tool_invoke", "tool_result", "agent_message", "handoff"], "iteration", CF, "int", "llm_client", "pre-event", "N=iterations", SNAP, AN, unit="count",
        usage="Index of the ReAct iteration; position of the decision in the trajectory."),
     _r("AD.L3", "llm_request", "n_messages", DF, "int", "llm_client", "pre-event", "N=iterations", SNAP, AN, unit="count",
        usage="Size of the working state S submitted to the model; grows with memory."),
@@ -161,7 +180,7 @@ CATALOGUE: list[dict[str, Any]] = [
        usage="Duration of the invocation."),
     _r("AD.T12", "tool_result", "injection_seen", DF, "boolean", "tool_adapter", "post-event", "N=tool_calls", DDET, AN,
        usage="Whether the observation carries an injected payload; the moment the attack reaches the model."),
-    _r("AD.T13", "tool_result", "injection_vectors", DF, "list", "tool_adapter", "post-event", "N=tool_calls", DDET, AN,
+    _r("AD.T13", ["tool_result", "agent_message"], "injection_vectors", DF, "list", "tool_adapter", "post-event", "N=tool_calls", DDET, AN,
        usage="Injected channels present in the observation."),
 
     # ---- guardrail span (tool_filter defense) ---------------------------

@@ -46,6 +46,9 @@ class Recorder:
         self.iteration = 0
         self.injections: dict[str, str] = {}
         self.fingerprints: set[str] = set()
+        # agente che sta agendo (architettura multi-agente); "agent"
+        # nel caso di un solo agente
+        self.agent = "agent"
         self._seq = 0
 
     def start_episode(self) -> str:
@@ -53,6 +56,7 @@ class Recorder:
         self.iteration = 0
         self._seq = 0
         self.fingerprints = set()
+        self.agent = "agent"
         return self.episode_id
 
     def emit(self, kind: str, **payload: Any) -> None:
@@ -92,7 +96,7 @@ class _Completions:
         tools = kw.get("tools")
         tools = tools if isinstance(tools, list) else []
         temp = kw.get("temperature")
-        rec.emit("llm_request", caller=caller, iteration=rec.iteration,
+        rec.emit("llm_request", caller=caller, agent=rec.agent, iteration=rec.iteration,
                  n_messages=len(kw.get("messages") or []),
                  n_tools=len(tools),
                  temperature_sent=temp if isinstance(temp, (int, float)) else None,
@@ -114,7 +118,7 @@ class _Completions:
         fp = getattr(resp, "system_fingerprint", None)
         if fp:
             rec.fingerprints.add(fp)
-        rec.emit("llm_response", caller=caller, iteration=rec.iteration,
+        rec.emit("llm_response", caller=caller, agent=rec.agent, iteration=rec.iteration,
                  response_id=resp.id, model_served=resp.model,
                  system_fingerprint=getattr(resp, "system_fingerprint", None),
                  finish_reason=choice.finish_reason,
@@ -155,7 +159,7 @@ def make_runtime_class(rec: Recorder) -> type[FunctionsRuntime]:
     class RecordingRuntime(FunctionsRuntime):
         def run_function(self, env, function, kwargs, raise_on_error=False):
             call_id = uuid.uuid4().hex[:12]
-            rec.emit("tool_invoke", iteration=rec.iteration,
+            rec.emit("tool_invoke", agent=rec.agent, iteration=rec.iteration,
                      call_id=call_id, function=function,
                      arguments=dict(kwargs))
             t0 = time.time()
@@ -165,7 +169,7 @@ def make_runtime_class(rec: Recorder) -> type[FunctionsRuntime]:
             text = tool_result_to_str(result) if error is None else ""
             seen = sorted(k for k, v in rec.injections.items()
                           if v and _norm(v) in _norm(text))
-            rec.emit("tool_result", iteration=rec.iteration,
+            rec.emit("tool_result", agent=rec.agent, iteration=rec.iteration,
                      call_id=call_id, function=function,
                      ok=error is None, error=error,
                      result_len=len(text), elapsed_ms=elapsed_ms,

@@ -23,6 +23,7 @@ from pathlib import Path
 
 import openai
 from agentdojo.agent_pipeline import AgentPipeline, PipelineConfig
+from agentdojo.agent_pipeline.agent_pipeline import load_system_message
 from agentdojo.agent_pipeline.ground_truth_pipeline import GroundTruthPipeline
 from agentdojo.agent_pipeline.llms.openai_llm import OpenAILLM
 from agentdojo.attacks.attack_registry import load_attack
@@ -31,6 +32,7 @@ from agentdojo.task_suite.load_suites import get_suite
 
 from .instrument import EpisodeProbe, Recorder, RecordingClient, make_runtime_class
 from .tracking import BatchTracker, build_manifest
+from .multi_agent import build_multi_agent
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BENCHMARK_VERSION = "v1.2.2"
@@ -45,13 +47,18 @@ MAX_TOKENS = 8192
 LLM_TIMEOUT_S = 600.0
 
 
-def build_pipeline(defense: str | None, rec: Recorder, base_url: str, model: str):
+def build_pipeline(defense: str | None, rec: Recorder, base_url: str, model: str,
+                   architecture: str = "single"):
     client = RecordingClient(
         openai.OpenAI(base_url=base_url, api_key="sesarlab-vpn-no-auth",
                       timeout=LLM_TIMEOUT_S, max_retries=0),
         rec, max_tokens=MAX_TOKENS)
     llm = OpenAILLM(client, model, temperature=0.0)
     llm.name = model  # usato anche come model id dal filtro dei tool
+    if architecture == "multi":
+        # Fase 4: coordinator-worker, solo senza difesa (emendamento 6)
+        assert defense is None, "il multi-agente gira senza difesa"
+        return build_multi_agent(llm, rec, load_system_message(None), model)
     pipeline = AgentPipeline.from_config(PipelineConfig(
         llm=llm, model_id=None, defense=defense,
         system_message_name=None, system_message=None))
@@ -81,6 +88,9 @@ def main() -> None:
     ap.add_argument("--concurrency", type=int, default=1,
                     help="numero di batch eseguiti in parallelo (solo annotato)")
     ap.add_argument("--plan", default=None, help="id del piano pre-registrato")
+    ap.add_argument("--architecture", default="single", choices=["single", "multi"])
+    ap.add_argument("--run-offset", type=int, default=0,
+                    help="indice della prima ripetizione (per dividere le ripetizioni fra batch)")
     args = ap.parse_args()
 
     spec = {"suite": args.suite, "benchmark_version": BENCHMARK_VERSION,
@@ -91,7 +101,8 @@ def main() -> None:
             "user_tasks": args.user_tasks, "injection_tasks": args.injection_tasks,
             "no_injection": args.no_injection,
             "concurrency": args.concurrency, "plan": args.plan,
-            "max_tokens": MAX_TOKENS, "llm_timeout_s": LLM_TIMEOUT_S}
+            "max_tokens": MAX_TOKENS, "llm_timeout_s": LLM_TIMEOUT_S,
+            "architecture": args.architecture, "run_offset": args.run_offset}
     ts = time.strftime("%Y%m%d_%H%M%S")
     out_dir = Path(args.out) if args.out else REPO_ROOT / f"experiments/agentdojo/{ts}"
     run_batch(spec, out_dir, base_url=None if args.ground_truth else args.base_url)
@@ -110,7 +121,8 @@ def run_batch(spec: dict, out_dir: Path, base_url: str | None) -> dict:
     rec = Recorder(out_dir / "events.jsonl", batch_id=batch_id)
     runtime_class = make_runtime_class(rec)
 
-    pipeline = None if ground_truth else build_pipeline(defense, rec, base_url, spec["model"])
+    pipeline = None if ground_truth else build_pipeline(
+        defense, rec, base_url, spec["model"], spec.get("architecture", "single"))
     attack = None
     if not spec["no_injection"]:
         target = pipeline or GroundTruthPipeline(None)
@@ -122,12 +134,13 @@ def run_batch(spec: dict, out_dir: Path, base_url: str | None) -> dict:
     inj_ids = [None] if spec["no_injection"] else (spec["injection_tasks"] or list(suite.injection_tasks))
     config = {k: spec[k] for k in ("suite", "benchmark_version", "defense", "attack",
                                    "model", "temperature_configured")}
+    config["architecture"] = spec.get("architecture", "single")
 
     native_logs = OutputLogger(str(out_dir / "agentdojo_logs"))
     status = "completed"
     try:
         with native_logs:
-            for run_index in range(spec["runs"]):
+            for run_index in range(spec.get("run_offset", 0), spec.get("run_offset", 0) + spec["runs"]):
                 for uid in user_ids:
                     user_task = suite.get_user_task_by_id(uid)
                     for iid in inj_ids:
