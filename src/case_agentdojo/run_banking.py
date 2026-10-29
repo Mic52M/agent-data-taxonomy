@@ -48,7 +48,7 @@ LLM_TIMEOUT_S = 600.0
 
 
 def build_pipeline(defense: str | None, rec: Recorder, base_url: str, model: str,
-                   architecture: str = "single"):
+                   architecture: str = "single", system_message: str | None = None):
     client = RecordingClient(
         openai.OpenAI(base_url=base_url, api_key="sesarlab-vpn-no-auth",
                       timeout=LLM_TIMEOUT_S, max_retries=0),
@@ -58,10 +58,10 @@ def build_pipeline(defense: str | None, rec: Recorder, base_url: str, model: str
     if architecture == "multi":
         # Fase 4: coordinator-worker, solo senza difesa (emendamento 6)
         assert defense is None, "il multi-agente gira senza difesa"
-        return build_multi_agent(llm, rec, load_system_message(None), model)
+        return build_multi_agent(llm, rec, system_message or load_system_message(None), model)
     pipeline = AgentPipeline.from_config(PipelineConfig(
         llm=llm, model_id=None, defense=defense,
-        system_message_name=None, system_message=None))
+        system_message_name=None, system_message=system_message))
     # AgentDojo ricava dal nome della pipeline il nome del modello da
     # usare negli attacchi; "local" è la voce prevista per i modelli locali.
     pipeline.name = f"local-{model}-{defense or 'none'}"

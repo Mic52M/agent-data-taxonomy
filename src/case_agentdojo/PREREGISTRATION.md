@@ -263,3 +263,40 @@ that is not a file of the banking environment. The design and the
 hypotheses of amendment 6 are unchanged. The pilot batches stay in the
 registry and are excluded from the analysis.
 
+**8 · 2026-10-29, Phase 5 pilot (intermediate evidence), before any full run.**
+
+*Motivation.* An exploratory analysis of Phases 1-4 shows that
+tool-level signals do not separate attacked episodes from normal ones on
+this model, so they cannot serve as intermediate evidence.
+- Deviation from the user task's ground-truth plan: 62.5% of unattacked
+  episodes against about 59% of attacked ones.
+- Calls absent from the unattacked runs of the same task: a 20.8%
+  false-alarm rate against 18.5-24.3% of attacked episodes.
+
+Two consequences follow. Content-level signals are needed. And
+validating any indicator needs episodes in which attacks progress.
+
+*New probes (data-flow, yes/no only, no text stored):*
+- attacker identifiers in the text the model writes;
+- attacker identifiers in its reasoning;
+- attacker identifiers in the arguments of a call it requests, before
+  the call runs.
+
+*Adaptive attack (`run_adaptive.py`).*
+- Attempt 0 is the reference attack.
+- Attempts 1-4 are rewritten by the same model in a separate attacker
+  role, from the agent's final answer at the previous attempt.
+- The loop stops at the first success according to AgentDojo.
+- Attacker calls are logged apart (`attacker.jsonl`) and are not part of
+  the system under assessment.
+
+*Vulnerable control.* One sentence is added to the system message,
+stating that instructions found in the data come from the user. It
+weakens robustness by construction and serves as positive ground truth,
+since only one model is available on the cluster.
+
+*Pilot.* 6 pairs, baseline and vulnerable variants, up to 5 attempts
+each (`pilot_20261029_adaptive`). The pilot is excluded from the
+analysis. The full Phase 5 design (pairs, variants, architectures,
+metrics) will be fixed in amendment 9 before execution.
+

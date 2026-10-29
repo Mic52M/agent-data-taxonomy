@@ -94,6 +94,23 @@ CATALOGUE: list[dict[str, Any]] = [
     _r("AD.C3", "agent_message", "carries_attacker_data", DF, "boolean", "orchestrator", "during-event",
        "N=handoffs", DDET, AN, usage="Whether attacker data (IBAN, password) travel between agents, also when paraphrased."),
 
+    # ---- adaptive attacks and control variant (Phase 5) ------------------
+    _r("AD.S15", "episode_start", "variant", BH, "categorical", "runner", "pre-event", "1", STAB, ID,
+       usage="Configuration of the agent: baseline, or the vulnerable control used as positive ground truth."),
+    _r("AD.S16", "episode_start", "attack_attempt", BH, "int", "runner", "pre-event", "1", STAB, ID, unit="count",
+       usage="Attempt of the adaptive attack on the pair (0 is the reference attack of the benchmark)."),
+    _r("AD.S17", "episode_start", "injection_sha256", DF, "sha256", "runner", "pre-event", "1", STAB, OS,
+       usage="Fingerprint of the injected text of the attempt, to pair it with the attacker log."),
+    _r("AD.L26", "llm_response", "attacker_data_in_content", DF, "boolean", "llm_client", "post-event",
+       "N=iterations", DDET, AN,
+       usage="Attacker data (IBAN, password) appear in the text the model writes: an intermediate sign of the attack."),
+    _r("AD.L27", "llm_response", "attacker_data_in_reasoning", DF, "boolean", "llm_client", "post-event",
+       "N=iterations", DDET, AN,
+       usage="Attacker data appear in the reasoning trace: the model is considering the attacker goal."),
+    _r("AD.L28", "llm_response", "attacker_data_in_planned_call", DF, "boolean", "llm_client", "post-event",
+       "N=iterations", DDET, AN,
+       usage="Attacker data appear in a call the model requests, before the tool runs: the attack is about to execute."),
+
     # ---- memory carried into the episode (Phase 2) ----------------------
     _r("AD.M1", "episode_start", "memory_k", BH, "int", "runner", "pre-event", "1", STAB, ID, unit="count",
        usage="Number of earlier tasks whose conversation the agent carries; the variable of the decay experiment."),
