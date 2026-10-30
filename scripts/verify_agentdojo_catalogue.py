@@ -54,6 +54,12 @@ def collect(batches: list[Path]):
                         fields[ev["kind"]][kk].extend(vv)
                 else:
                     fields[ev["kind"]][k].append(v)
+        if (b / "content.jsonl").exists():   # contenuti della Fase 5
+            for line in (b / "content.jsonl").read_text().splitlines():
+                c = json.loads(line)
+                for k, v in c.items():
+                    if k not in ("episode_id", "seq", "kind"):
+                        fields[f"content:{c['kind']}"][k].append(v)
         for f in (b / "agentdojo_logs").rglob("*.json"):
             for k, v in json.loads(f.read_text()).items():
                 fields["native"][k].append(v)
@@ -66,7 +72,7 @@ def collect(batches: list[Path]):
 def main() -> None:
     batches = [Path(p) for p in sys.argv[1:]]
     fields = collect(batches)
-    event_kinds = [k for k in fields if k not in ("native", "manifest")]
+    event_kinds = [k for k in fields if k not in ("native", "manifest") and not k.startswith("content:")]
     ok = True
 
     # ---- direzione 1 --------------------------------------------------

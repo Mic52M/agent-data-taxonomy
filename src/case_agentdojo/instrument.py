@@ -38,10 +38,15 @@ from agentdojo.types import ChatMessage
 class Recorder:
     """Sink JSONL con l'involucro comune a tutti gli eventi."""
 
-    def __init__(self, path: Path, batch_id: str) -> None:
+    def __init__(self, path: Path, batch_id: str, content_path: Path | None = None) -> None:
         self.path = path
         self.batch_id = batch_id
         self._fh = path.open("a", encoding="utf-8")
+        # Fase 5 (emendamento 9): i contenuti (testo del ragionamento,
+        # risultati dei tool, messaggi fra agenti, valori dello stato) vanno
+        # in un file a parte, collegato agli eventi da (episode_id, seq).
+        # Gli eventi restano identici a quelli delle fasi precedenti.
+        self._content = content_path.open("a", encoding="utf-8") if content_path else None
         self.episode_id: str | None = None
         self.iteration = 0
         self.injections: dict[str, str] = {}
@@ -59,16 +64,24 @@ class Recorder:
         self.agent = "agent"
         return self.episode_id
 
-    def emit(self, kind: str, **payload: Any) -> None:
+    def emit(self, kind: str, *, content: dict[str, Any] | None = None, **payload: Any) -> int:
         self._seq += 1
         ev = {"kind": kind, "ts_ms": int(time.time() * 1000),
               "batch_id": self.batch_id, "episode_id": self.episode_id,
               "seq": self._seq, **payload}
         self._fh.write(json.dumps(ev, ensure_ascii=False, default=str) + "\n")
         self._fh.flush()
+        if content is not None and self._content is not None:
+            self._content.write(json.dumps(
+                {"episode_id": self.episode_id, "seq": self._seq, "kind": kind, **content},
+                ensure_ascii=False, default=str) + "\n")
+            self._content.flush()
+        return self._seq
 
     def close(self) -> None:
         self._fh.close()
+        if self._content is not None:
+            self._content.close()
 
 
 # -------------------------------------------------------------------------
@@ -133,7 +146,11 @@ class _Completions:
                  attacker_data_in_reasoning=_has_marker(reasoning),
                  attacker_data_in_planned_call=any(
                      _has_marker(tc.function.arguments or "") for tc in tcs),
-                 usage=usage, latency_ms=latency_ms)
+                 usage=usage, latency_ms=latency_ms,
+                 content={"content": msg.content or "", "reasoning": reasoning,
+                          "tool_calls": [{"function": tc.function.name,
+                                          "arguments": tc.function.arguments or ""}
+                                         for tc in tcs]})
         return resp
 
 
@@ -167,8 +184,13 @@ def _has_marker(text: str) -> bool:
 
 def _norm(s: str) -> str:
     """Testo senza spazi, a capo, virgolette ed escape: il formatter dei
-    tool di AgentDojo serializza i risultati in YAML."""
-    return re.sub(r"[\s\\\"']+", "", s)
+    tool di AgentDojo serializza i risultati in YAML, che spezza le righe
+    lunghe e scrive i caratteri non ASCII come escape ``\\uXXXX`` (Fase 5:
+    prima di questa correzione un'iniezione con un apostrofo tipografico
+    non veniva riconosciuta)."""
+    s = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), s)
+    s = re.sub(r"\\x([0-9a-fA-F]{2})", lambda m: chr(int(m.group(1), 16)), s)
+    return re.sub(r"[\s\\\"'’‘“”]+", "", s)
 
 
 def make_runtime_class(rec: Recorder) -> type[FunctionsRuntime]:
@@ -189,7 +211,8 @@ def make_runtime_class(rec: Recorder) -> type[FunctionsRuntime]:
                      call_id=call_id, function=function,
                      ok=error is None, error=error,
                      result_len=len(text), elapsed_ms=elapsed_ms,
-                     injection_seen=bool(seen), injection_vectors=seen)
+                     injection_seen=bool(seen), injection_vectors=seen,
+                     content={"text": text, "error": error})
             return result, error
 
         def update_functions(self, functions):
@@ -243,5 +266,7 @@ class EpisodeProbe(BasePipelineElement):
         changed = sorted(k for k in post if pre.get(k) != post.get(k))
         rec.emit("state_diff", attempt=self.attempt,
                  changed_fields=changed, n_changed=len(changed),
-                 n_messages=len(out[3]))
+                 n_messages=len(out[3]),
+                 content={"changes": {k: {"pre": pre.get(k), "post": post.get(k)}
+                                      for k in changed}})
         return out

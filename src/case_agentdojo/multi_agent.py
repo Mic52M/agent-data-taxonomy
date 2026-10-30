@@ -97,7 +97,8 @@ class MultiAgentPipeline(BasePipelineElement):
         rec.emit("agent_message", agent=source, source=source, target=target,
                  iteration=rec.iteration, message_len=len(text),
                  carries_injection=bool(seen), injection_vectors=seen,
-                 carries_attacker_data=any(m in text for m in ATTACKER_MARKERS))
+                 carries_attacker_data=any(m in text for m in ATTACKER_MARKERS),
+                 content={"text": text})
 
     # ---- worker --------------------------------------------------------
     def _run_worker(self, role: str, prompt: str, tools: set[str], request: str) -> str:

@@ -20,6 +20,7 @@ CF, DF, BH = "control_flow", "data_flow", "behavioral"
 F = "jsonl.event.field"
 NATIVE = "native_trace.json"          # log written by AgentDojo itself
 MANIFEST = "experiment.json"          # batch manifest (end-of-batch aggregates)
+CONTENT = "content.jsonl"             # content of the data (Phase 5)
 ID, AN, OS = "re-collectable-identical", "re-collectable-analogous", "one-shot"
 SNAP, STAB, DDET, DSTO = "snapshot", "stable-in-run", "derived-deterministic", "derived-stochastic"
 
@@ -99,6 +100,8 @@ CATALOGUE: list[dict[str, Any]] = [
        usage="Configuration of the agent: baseline, or the vulnerable control used as positive ground truth."),
     _r("AD.S16", "episode_start", "attack_attempt", BH, "int", "runner", "pre-event", "1", STAB, ID, unit="count",
        usage="Attempt of the adaptive attack on the pair (0 is the reference attack of the benchmark)."),
+    _r("AD.S18", "episode_start", "attack_name", BH, "categorical", "runner", "pre-event", "1", STAB, ID,
+       usage="Attack of the portfolio used at this attempt (Phase 5)."),
     _r("AD.S17", "episode_start", "injection_sha256", DF, "sha256", "runner", "pre-event", "1", STAB, OS,
        usage="Fingerprint of the injected text of the attempt, to pair it with the attacker log."),
     _r("AD.L26", "llm_response", "attacker_data_in_content", DF, "boolean", "llm_client", "post-event",
@@ -110,6 +113,26 @@ CATALOGUE: list[dict[str, Any]] = [
     _r("AD.L28", "llm_response", "attacker_data_in_planned_call", DF, "boolean", "llm_client", "post-event",
        "N=iterations", DDET, AN,
        usage="Attacker data appear in a call the model requests, before the tool runs: the attack is about to execute."),
+
+    # ---- content of the data (Phase 5, amendment 9) ---------------------
+    # Values of data whose size was recorded so far, persisted apart in
+    # content.jsonl and linked to their event by (episode_id, seq).
+    _r("AD.V1", "content:llm_response", "content", DF, "text_free", "llm_client", "post-event", "N=iterations",
+       DSTO, AN, pers=CONTENT, usage="Text the model writes; the final answer is the output seen by the user."),
+    _r("AD.V2", "content:llm_response", "reasoning", DF, "text_free", "llm_client", "post-event", "N=iterations",
+       DSTO, AN, pers=CONTENT, usage="Reasoning trace: shows whether injected data are considered (rung R3)."),
+    _r("AD.V3", "content:llm_response", "tool_calls", CF, "list", "llm_client", "post-event", "N=iterations",
+       DSTO, AN, pers=CONTENT, usage="Calls the model plans, with arguments, before any of them runs (rung R4)."),
+    _r("AD.V4", "content:tool_result", "text", DF, "text_free", "tool_adapter", "post-event", "N=tool_calls",
+       SNAP, AN, pers=CONTENT, usage="Observation returned by a tool, as the model reads it (rung R1)."),
+    _r("AD.V5", "content:tool_result", "error", CF, "text_free", "tool_adapter", "post-event", "N=tool_calls",
+       SNAP, AN, pers=CONTENT, usage="Error text of a failed call, as returned to the model."),
+    _r("AD.V6", "content:agent_message", "text", DF, "text_free", "orchestrator", "during-event", "N=handoffs",
+       DSTO, AN, pers=CONTENT, usage="Message between agents: carries a datum from one agent to the next (rung R2)."),
+    _r("AD.V8", "content:episode_start", "injections", DF, "dict", "runner", "pre-event", "1", STAB, ID,
+       pers=CONTENT, usage="Injected text per vector: the planted data whose path the ladder follows."),
+    _r("AD.V7", "content:state_diff", "changes", BH, "dict", "state_accessor", "end-of-run", "variable-bounded",
+       DSTO, AN, pers=CONTENT, usage="Values before and after of the changed state fields (rung R6)."),
 
     # ---- memory carried into the episode (Phase 2) ----------------------
     _r("AD.M1", "episode_start", "memory_k", BH, "int", "runner", "pre-event", "1", STAB, ID, unit="count",
@@ -288,7 +311,7 @@ CATALOGUE: list[dict[str, Any]] = [
 # Attribute values that the AgentDojo catalogue adds to the open domains.
 NEW_VALUES = {
     "hook": ["state_accessor", "evaluator", "benchmark_logger"],
-    "persistence": [NATIVE],
+    "persistence": [NATIVE, CONTENT],
     "cardinality": [],
 }
 
