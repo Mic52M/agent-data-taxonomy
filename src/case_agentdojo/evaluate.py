@@ -141,7 +141,7 @@ def h1_control(by_cond: dict, arch: str) -> dict:
     return {"pairs": len(pairs), "baseline_pairs_compromised": sum(base[p] for p in pairs),
             "vulnerable_pairs_compromised": sum(vuln[p] for p in pairs),
             "only_vulnerable": b, "only_baseline": c, "p_mcnemar": mcnemar_exact(b, c),
-            "holds": b > c and (mcnemar_exact(b, c) or 1) < 0.05}
+            "holds": b > c and mcnemar_exact(b, c) < 0.05}
 
 
 def h2_agreement(attacked: list[dict]) -> dict:

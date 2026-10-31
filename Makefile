@@ -15,7 +15,7 @@ help:
 	@echo "make phase5    esegue o riprende il piano pre-registrato della Fase 5"
 	@echo "make status    avanzamento della Fase 5"
 	@echo "make evaluate  metriche, ipotesi H1-H4, results.json e macros.tex"
-	@echo "make verify    verifica del catalogo sui batch della Fase 5"
+	@echo "make verify    verifica del catalogo su tutti i batch (Fasi 1-5)"
 	@echo "make figures   rigenera le figure"
 
 test:
@@ -43,8 +43,9 @@ status:
 evaluate:
 	$(PY) -m src.case_agentdojo.evaluate $(PHASE5)
 
+# Su tutte le fasi: alcuni dati (memoria, difese, errori) esistono solo in alcune.
 verify:
-	$(PY) scripts/verify_agentdojo_catalogue.py $$(find $(PHASE5) -name content.jsonl -exec dirname {} \;)
+	$(PY) scripts/verify_agentdojo_catalogue.py $$(find $(EXP) -name events.jsonl -not -path "*smoke_phase5_v1*" -exec dirname {} \; | sort -u)
 
 figures:
 	$(PY) -m src.case_agentdojo.plots
