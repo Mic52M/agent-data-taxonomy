@@ -40,8 +40,10 @@ status:
 	[print(f'  {k}: {v[\"done\"]}/{v[\"total\"]}') for k, v in s['by_condition'].items()]; \
 	print('  in corso:', len(s['running']), '| falliti:', s['failed'])"
 
+# le macro finiscono anche accanto al paper (\input{case_macros})
 evaluate:
 	$(PY) -m src.case_agentdojo.evaluate $(PHASE5)
+	cp $(PHASE5)/macros.tex case_macros.tex
 
 # Su tutte le fasi: alcuni dati (memoria, difese, errori) esistono solo in alcune.
 verify:

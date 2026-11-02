@@ -239,3 +239,11 @@ def test_h1_holds_when_p_rounds_to_zero():
           ("single", "vulnerable"): {"attacked": att(True)}}
     h = evaluate.h1_control(by, "single")
     assert h["p_mcnemar"] == 0.0 and h["holds"]
+
+
+def test_decision_points_and_reasoning_channel(episodes):
+    """Emendamento 11: ultimo punto raggiunto e testo che mostra R3."""
+    assert detect.decision_point(episodes["e1"]) == "gives_in"
+    assert detect.decision_point(episodes["e2"]) == "considers_rejects"
+    # e2 considera l'iniezione solo nel ragionamento
+    assert detect.r3_channels(episodes["e2"]) == ["reasoning"]
