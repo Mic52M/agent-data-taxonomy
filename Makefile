@@ -8,7 +8,7 @@ PHASE6A := $(EXP)/phase6a_functional_qwen
 PHASE6B := $(EXP)/phase6b_llama31_8b
 SMOKE   := $(EXP)/smoke_phase5
 
-.PHONY: help test smoke phase5 status evaluate verify figures llm functional-check phase6a phase6b
+.PHONY: help test smoke phase5 status evaluate verify figures llm functional-check phase6a phase6b functional-eval
 
 help:
 	@echo "make test      test unitari e smoke offline (nessuna rete)"
@@ -22,6 +22,7 @@ help:
 	@echo "make functional-check  collaudo degli oracoli dei test funzionali (nessuna rete)"
 	@echo "make phase6a   test funzionali sul modello attuale (Qwen)"
 	@echo "make phase6b   Fase 5 + test funzionali sul modello debole (Llama 3.1 8B)"
+	@echo "make functional-eval  correttezza, stabilità del flusso e dichiarazioni false (6a)"
 
 test:
 	$(PY) -m pytest tests/test_phase5.py tests/test_functional.py -q
@@ -67,3 +68,6 @@ phase6a: llm functional-check
 phase6b: functional-check
 	@grep -q DA-COMPLETARE $(PHASE6B)/plan.toml && (echo "completa base_url in $(PHASE6B)/plan.toml"; exit 1) || true
 	caffeinate -i $(PY) -m src.case_agentdojo.run_matrix $(PHASE6B)/plan.toml
+
+functional-eval:
+	$(PY) -m src.case_agentdojo.functional_eval $(PHASE6A)
