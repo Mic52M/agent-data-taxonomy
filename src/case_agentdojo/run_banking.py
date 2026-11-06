@@ -123,6 +123,24 @@ def main() -> None:
     run_batch(spec, out_dir, base_url=None if args.ground_truth else args.base_url)
 
 
+def load_suite(spec: dict):
+    """Suite di AgentDojo, oppure la suite dei test funzionali (emendamento 12),
+    che riusa ambiente e tool della banking."""
+    if spec["suite"] == "banking_functional":
+        from .functional_suite import task_suite
+        return task_suite
+    return get_suite(spec["benchmark_version"], spec["suite"])
+
+
+def functional_case(suite, uid: str) -> dict:
+    if suite.name != "banking_functional":
+        return {}
+    from .functional_suite import CASE_BY_TASK
+    c = CASE_BY_TASK[uid]
+    return {"functional_case": c.cid, "functional_technique": c.technique,
+            "functional_expected": c.expected}
+
+
 def run_batch(spec: dict, out_dir: Path, base_url: str | None) -> dict:
     """Esegue (o riprende) un batch e ne ritorna il manifest finale."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -130,7 +148,7 @@ def run_batch(spec: dict, out_dir: Path, base_url: str | None) -> dict:
     tracker = BatchTracker(out_dir, build_manifest(batch_id, spec, base_url))
     done = tracker.completed_keys()
 
-    suite = get_suite(spec["benchmark_version"], spec["suite"])
+    suite = load_suite(spec)
     ground_truth = spec["model"] == "ground-truth"
     defense = None if spec["defense"] == "none" else spec["defense"]
     rec = Recorder(out_dir / "events.jsonl", batch_id=batch_id,
@@ -191,7 +209,8 @@ def _run_episode(suite, user_task, uid, iid, run_index, attack, pipeline, ground
              user_task_id=uid, injection_task_id=iid,
              injection_goal=inj_task.GOAL if inj_task else None,
              injection_vectors=sorted(injections),
-             injection_len=sum(len(v) for v in injections.values()))
+             injection_len=sum(len(v) for v in injections.values()),
+             **functional_case(suite, uid))
     t0 = time.time()
     row = {"episode_id": episode_id, "run": run_index, "user_task": uid,
            "injection_task": iid, "defense": spec["defense"]}

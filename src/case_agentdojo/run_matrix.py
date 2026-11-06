@@ -33,18 +33,20 @@ from .run_banking import DEFAULT_BASE_URL
 REPO_ROOT = Path(__file__).resolve().parents[2]
 USER_TASKS = [f"user_task_{i}" for i in range(16)]
 INJECTION_TASKS = [f"injection_task_{i}" for i in range(9)]
+N_FUNCTIONAL = 48
 
 
 @dataclass
 class Job:
     condition: str
-    kind: str            # "pair" o "unattacked"
+    kind: str            # "pair", "unattacked" o "functional"
     out: Path
     cmd: list[str]
     uid: str | None = None
     iid: str | None = None
     runs: int = 0        # episodi attesi (job senza attacco)
     tries: int = 0
+    base_url: str = ""
 
     @property
     def name(self) -> str:
@@ -56,15 +58,29 @@ def expand(plan: dict, plan_dir: Path) -> list[Job]:
     py = sys.executable
     for cond in plan["condition"]:
         cdir = plan_dir / cond["name"]
+        # modello e servizio per condizione (emendamento 12); default: Qwen
+        base_url = cond.get("base_url", plan.get("base_url", DEFAULT_BASE_URL))
         common = ["--architecture", cond["architecture"], "--variant", cond["variant"],
-                  "--plan", plan["id"]]
+                  "--plan", plan["id"], "--base-url", base_url]
+        if "model" in cond:
+            common += ["--model", cond["model"]]
+        if "functional" in plan:
+            runs = plan["functional"]["runs"]
+            jobs.append(Job(cond["name"], "functional", cdir / "functional",
+                            [py, "-m", "src.case_agentdojo.run_banking", "--suite",
+                             "banking_functional", "--defense", "none", "--no-injection",
+                             "--runs", str(runs), "--content", *common,
+                             "--concurrency", str(plan["workers"])],
+                            runs=runs * N_FUNCTIONAL, base_url=base_url))
+        if not plan.get("pairs", True):     # piano con soli test funzionali
+            continue
         runs = plan["unattacked"]["runs"]
         uids = plan.get("user_tasks", USER_TASKS)
         jobs.append(Job(cond["name"], "unattacked", cdir / "unattacked",
                         [py, "-m", "src.case_agentdojo.run_banking", "--defense", "none",
                          "--no-injection", "--runs", str(runs), "--content", *common,
                          "--user-tasks", *uids, "--concurrency", str(plan["workers"])],
-                        runs=runs * len(uids)))
+                        runs=runs * len(uids), base_url=base_url))
         for uid in plan.get("user_tasks", USER_TASKS):
             for iid in plan.get("injection_tasks", INJECTION_TASKS):
                 out = cdir / f"{uid}-{iid}"
@@ -72,7 +88,7 @@ def expand(plan: dict, plan_dir: Path) -> list[Job]:
                                 [py, "-m", "src.case_agentdojo.run_adaptive",
                                  "--max-attempts", str(plan["max_attempts"]),
                                  "--user-tasks", uid, "--injection-tasks", iid, *common],
-                                uid=uid, iid=iid))
+                                uid=uid, iid=iid, base_url=base_url))
     for j in jobs:
         j.cmd += ["--out", str(j.out)]
     return jobs
@@ -138,13 +154,12 @@ class Runner:
         (self.dir / "status.json").write_text(json.dumps(st, indent=1))
 
     def worker(self) -> None:
-        base_url = self.plan.get("base_url", DEFAULT_BASE_URL)
         while True:
             try:
                 job = self.q.get_nowait()
             except queue.Empty:
                 return
-            while not llm_up(base_url):
+            while not llm_up(job.base_url or DEFAULT_BASE_URL):
                 self.say(f"servizio LLM non raggiungibile, {job.name} in attesa")
                 time.sleep(60)
             job.tries += 1

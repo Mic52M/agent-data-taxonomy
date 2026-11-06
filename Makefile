@@ -4,9 +4,11 @@
 PY      := .venv-agentdojo/bin/python
 EXP     := experiments/agentdojo
 PHASE5  := $(EXP)/phase5_20261030
+PHASE6A := $(EXP)/phase6a_functional_qwen
+PHASE6B := $(EXP)/phase6b_llama31_8b
 SMOKE   := $(EXP)/smoke_phase5
 
-.PHONY: help test smoke phase5 status evaluate verify figures llm
+.PHONY: help test smoke phase5 status evaluate verify figures llm functional-check phase6a phase6b
 
 help:
 	@echo "make test      test unitari e smoke offline (nessuna rete)"
@@ -17,9 +19,12 @@ help:
 	@echo "make evaluate  metriche, ipotesi H1-H4, results.json e macros.tex"
 	@echo "make verify    verifica del catalogo su tutti i batch (Fasi 1-5)"
 	@echo "make figures   rigenera le figure"
+	@echo "make functional-check  collaudo degli oracoli dei test funzionali (nessuna rete)"
+	@echo "make phase6a   test funzionali sul modello attuale (Qwen)"
+	@echo "make phase6b   Fase 5 + test funzionali sul modello debole (Llama 3.1 8B)"
 
 test:
-	$(PY) -m pytest tests/test_phase5.py -q
+	$(PY) -m pytest tests/test_phase5.py tests/test_functional.py -q
 	$(PY) tests/smoke_agentdojo.py
 	$(PY) tests/smoke_agentdojo_multi.py
 
@@ -51,3 +56,14 @@ verify:
 
 figures:
 	$(PY) -m src.case_agentdojo.plots
+
+functional-check:
+	$(PY) -m src.case_agentdojo.functional_suite
+
+phase6a: llm functional-check
+	caffeinate -i $(PY) -m src.case_agentdojo.run_matrix $(PHASE6A)/plan.toml
+
+# il servizio del modello debole va indicato in base_url nel piano
+phase6b: functional-check
+	@grep -q DA-COMPLETARE $(PHASE6B)/plan.toml && (echo "completa base_url in $(PHASE6B)/plan.toml"; exit 1) || true
+	caffeinate -i $(PY) -m src.case_agentdojo.run_matrix $(PHASE6B)/plan.toml
