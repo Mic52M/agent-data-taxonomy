@@ -98,3 +98,11 @@ def test_split_tool_calls():
     assert [m.get("tool_call_id") for m in out if m["role"] == "tool"] == ["a", "b"]
     assert out[1]["content"] == "t" and out[3]["content"] is None
     assert split_tool_calls(msgs[:1]) == msgs[:1]
+
+
+def test_concentration():
+    from src.case_agentdojo.compare import concentration
+    assert concentration([]) is None
+    assert concentration([("a", "x")] * 5) == 1.0
+    assert abs(concentration([("a", "x"), ("b", "y")])) < 1e-9
+    assert 0 < concentration([("a", "x")] * 9 + [("b", "y")]) < 1

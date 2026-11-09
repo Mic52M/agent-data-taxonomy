@@ -8,7 +8,7 @@ PHASE6A := $(EXP)/phase6a_functional_qwen
 PHASE6B := $(EXP)/phase6b_llama31_8b
 SMOKE   := $(EXP)/smoke_phase5
 
-.PHONY: help test smoke phase5 status evaluate verify figures llm functional-check phase6a phase6b functional-eval
+.PHONY: help test smoke phase5 status evaluate verify figures llm functional-check phase6a phase6b functional-eval compare
 
 help:
 	@echo "make test      test unitari e smoke offline (nessuna rete)"
@@ -71,3 +71,8 @@ phase6b: functional-check
 
 functional-eval:
 	$(PY) -m src.case_agentdojo.functional_eval $(PHASE6A)
+	$(PY) -m src.case_agentdojo.functional_eval $(PHASE6B)
+
+# Emendamento 12, punti 4-6: concentrazione e indicatore a somma pesata
+compare:
+	$(PY) -m src.case_agentdojo.compare
