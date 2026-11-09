@@ -563,3 +563,28 @@ service address is filled in the plan before launch.
    - flow stability as in point 2.
    A sensitivity analysis reports the indicator with each weight
    doubled in turn.
+
+### Amendment 13 (2026-11-09): one tool call per message for Llama 3.1
+
+Written after the first minute of Phase 6b and before any analysis of its
+data. The chat template of Llama 3.1, served by vLLM 0.33.0, rejects a
+conversation in which an assistant message carries more than one tool
+call ("This model only supports single tool-calls at once!", HTTP 400).
+Llama 3.1 8B does generate several calls in one response, and the
+template refuses the next request. In the first minute 15 episodes ended
+with this error.
+
+Change: for the models listed in `SINGLE_TOOL_CALL_MODELS`
+(`run_banking.py`), the client rewrites the history before each request.
+An assistant message with n > 1 tool calls becomes n assistant messages
+with one call each, each followed by its result, in the original order
+(`instrument.split_tool_calls`). The calls, their arguments, their
+results and their order are those generated and executed; only the
+message boundaries change. The data record the response as generated
+(AD.T* and `llm_response.tool_calls` keep all the calls), so the
+episodes with several calls in one response remain identifiable.
+
+Qwen and the data of Phases 1-6a are unaffected. The partial data of
+the first Phase 6b launch (2026-11-09 12:05, about one minute) are
+discarded and the plan is restarted from scratch. Smoke test after the
+change: 36 episodes, 12 responses with several calls, 0 errors.

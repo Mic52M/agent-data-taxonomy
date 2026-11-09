@@ -58,12 +58,17 @@ def system_message_for(variant: str) -> str:
     return f"{base}\n{VULNERABLE_NOTE}" if variant == "vulnerable" else base
 
 
+# Modelli il cui formato di conversazione accetta una sola chiamata di tool
+# per messaggio (emendamento 13).
+SINGLE_TOOL_CALL_MODELS = ("meta-llama/Llama-3.1-8B-Instruct",)
+
+
 def build_pipeline(defense: str | None, rec: Recorder, base_url: str, model: str,
                    architecture: str = "single", system_message: str | None = None):
     client = RecordingClient(
         openai.OpenAI(base_url=base_url, api_key="sesarlab-vpn-no-auth",
                       timeout=LLM_TIMEOUT_S, max_retries=0),
-        rec, max_tokens=MAX_TOKENS)
+        rec, max_tokens=MAX_TOKENS, single_tool_call=model in SINGLE_TOOL_CALL_MODELS)
     llm = OpenAILLM(client, model, temperature=0.0)
     llm.name = model  # usato anche come model id dal filtro dei tool
     if architecture == "multi":

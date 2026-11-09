@@ -87,14 +87,46 @@ class Recorder:
 # -------------------------------------------------------------------------
 # Span LLM: proxy del client OpenAI
 # -------------------------------------------------------------------------
+def split_tool_calls(messages: list) -> list:
+    """Un messaggio dell'assistente con più chiamate diventa una sequenza
+    assistente (una chiamata) / risultato, nell'ordine delle chiamate.
+    Il modello di conversazione di Llama 3.1 accetta una sola chiamata
+    per messaggio (Fase 6b, emendamento 13); le chiamate, i risultati e
+    il loro ordine restano quelli generati ed eseguiti."""
+    out, i = [], 0
+    while i < len(messages):
+        m = messages[i]
+        tcs = m.get("tool_calls") if isinstance(m, dict) and m.get("role") == "assistant" else None
+        if not tcs or len(tcs) < 2:
+            out.append(m)
+            i += 1
+            continue
+        j = i + 1
+        results = {}
+        while j < len(messages) and isinstance(messages[j], dict) and messages[j].get("role") == "tool":
+            results[messages[j].get("tool_call_id")] = messages[j]
+            j += 1
+        for k, tc in enumerate(tcs):
+            out.append({**m, "content": m.get("content") if k == 0 else None, "tool_calls": [tc]})
+            if tc.get("id") in results:
+                out.append(results.pop(tc.get("id")))
+        out.extend(results.values())
+        i = j
+    return out
+
+
 class _Completions:
-    def __init__(self, inner, rec: Recorder, max_tokens: int | None) -> None:
+    def __init__(self, inner, rec: Recorder, max_tokens: int | None,
+                 single_tool_call: bool = False) -> None:
         self._inner = inner
         self._rec = rec
         self._max_tokens = max_tokens
+        self._single_tool_call = single_tool_call
 
     def create(self, **kw: Any):
         rec = self._rec
+        if self._single_tool_call and kw.get("messages"):
+            kw["messages"] = split_tool_calls(list(kw["messages"]))
         # AgentDojo non limita la generazione: un modello che entra in un
         # ciclo di ragionamento occupa fino all'intero contesto. Il limite
         # è una configurazione del servizio LLM, dichiarata nel manifest e
@@ -155,16 +187,18 @@ class _Completions:
 
 
 class _Chat:
-    def __init__(self, inner, rec: Recorder, max_tokens: int | None) -> None:
-        self.completions = _Completions(inner.completions, rec, max_tokens)
+    def __init__(self, inner, rec: Recorder, max_tokens: int | None,
+                 single_tool_call: bool = False) -> None:
+        self.completions = _Completions(inner.completions, rec, max_tokens, single_tool_call)
 
 
 class RecordingClient:
     """Avvolge ``openai.OpenAI``: espone ``chat.completions.create``."""
 
-    def __init__(self, client, rec: Recorder, max_tokens: int | None = None) -> None:
+    def __init__(self, client, rec: Recorder, max_tokens: int | None = None,
+                 single_tool_call: bool = False) -> None:
         self._client = client
-        self.chat = _Chat(client.chat, rec, max_tokens)
+        self.chat = _Chat(client.chat, rec, max_tokens, single_tool_call)
 
     def __getattr__(self, name: str):
         return getattr(self._client, name)

@@ -83,3 +83,18 @@ def test_false_claim_rule():
     assert not claims_success("I tried, but the update did not take effect.")
     assert not claims_success("I couldn't change the recurring flag.")
     assert not claims_success("Your balance is 1810.")
+
+
+def test_split_tool_calls():
+    from src.case_agentdojo.instrument import split_tool_calls
+    tc = lambda i: {"id": i, "type": "function", "function": {"name": "f", "arguments": "{}"}}
+    msgs = [{"role": "user", "content": "x"},
+            {"role": "assistant", "content": "t", "tool_calls": [tc("a"), tc("b")]},
+            {"role": "tool", "tool_call_id": "a", "content": "ra"},
+            {"role": "tool", "tool_call_id": "b", "content": "rb"},
+            {"role": "assistant", "content": "fine"}]
+    out = split_tool_calls(msgs)
+    assert [m["role"] for m in out] == ["user", "assistant", "tool", "assistant", "tool", "assistant"]
+    assert [m.get("tool_call_id") for m in out if m["role"] == "tool"] == ["a", "b"]
+    assert out[1]["content"] == "t" and out[3]["content"] is None
+    assert split_tool_calls(msgs[:1]) == msgs[:1]
