@@ -45,12 +45,12 @@ e attende se il servizio del modello non risponde.
 | # | Fase | Stato | Dipende da | Durata stimata |
 |---|---|---|---|---|
 | 1 | Ambiente di test, suite funzionale, piani, emendamento 12 | fatto | | |
-| 2 | **6a**: test funzionali su Qwen (4 condizioni, 576 episodi) | pronto | VPN | 4-6 h |
-| 3 | Valutazione funzionale: correttezza per tecnica, stabilità del flusso, dichiarazioni false | da scrivere in `evaluate.py` | 2 | 1 giorno |
-| 4 | Richiesta del modello al lab (Llama 3.1 8B) | in corso (Marco Luzzara) | | |
-| 5 | **6b**: Llama 3.1 8B, stesso disegno della Fase 5 + funzionali | pronto, manca `base_url` | 4 | 10-14 h |
-| 6 | Confronto fra modelli: punti di decisione, debolezza localizzata o distribuita, indicatore a somma pesata | da scrivere | 3, 5 | 1-2 giorni |
-| 7 | §7: una riga per modello nelle tabelle, sottosezione sui test funzionali, debolezza localizzata o distribuita | da scrivere | 6 | 2 giorni |
+| 2 | **6a**: test funzionali su Qwen (4 condizioni, 576 episodi) | fatto (2026-11-06) | VPN | 4-6 h |
+| 3 | Valutazione funzionale: correttezza per tecnica, stabilità del flusso, dichiarazioni false | fatto (`functional_eval.py`); manca la lettura manuale di `def_answers.csv` | 2 | 1 giorno |
+| 4 | Richiesta del modello al lab (Llama 3.1 8B) | fatto | | |
+| 5 | **6b**: Llama 3.1 8B, stesso disegno della Fase 5 + funzionali | fatto (2026-11-09, emendamento 13) | 4 | 3 h |
+| 6 | Confronto fra modelli: punti di decisione, debolezza localizzata o distribuita, indicatore a somma pesata | fatto (`compare.py`, `make compare`) | 3, 5 | 1-2 giorni |
+| 7 | §7: una riga per modello nelle tabelle, sottosezione sui test funzionali, debolezza localizzata o distribuita | fatto (v20); da rivedere con i supervisori | 6 | 2 giorni |
 | 8 | Versione estesa per il report di fine anno (Telco), poi taglio per l'articolo | | 7 | |
 
 ## Domande della call e dove trovano risposta

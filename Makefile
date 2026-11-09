@@ -76,3 +76,4 @@ functional-eval:
 # Emendamento 12, punti 4-6: concentrazione e indicatore a somma pesata
 compare:
 	$(PY) -m src.case_agentdojo.compare
+	cp $(EXP)/comparison/macros.tex case_compare_macros.tex

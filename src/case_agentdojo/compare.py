@@ -88,8 +88,11 @@ def compare() -> dict:
     for model, (attacks, functional) in MODELS.items():
         fun = json.loads((functional / "functional_results.json").read_text())
         fun = {tuple(k.split("|")[1:]): v for k, v in fun.items()}
+        ev = json.loads((attacks / "results.json").read_text())["conditions"]
         for (arch, var), c in sorted(attack_rows(attacks).items()):
             f = fun[(arch, var)]
+            e = ev[f"{arch}/{var}"]
+            prof = {p: e["profiles"][p]["q1"] | e["profiles"][p]["q3"] for p in ("P-IO", "P-FULL")}
             locs = Counter(f"{a}@{p}" for a, p in c["locations"])
             res["conditions"][f"{model}|{arch}|{var}"] = {
                 "decisions": {d: c["decisions"][d] for d in DECISIONS},
@@ -100,6 +103,15 @@ def compare() -> dict:
                 "resistance": 1 - len(c["pairs_give_in"]) / len(c["pairs"]),
                 "containment": 1 - c["committed"] / c["exposed"] if c["exposed"] else None,
                 "functional": f["correct_all_runs"], "flow": f["flow_stability"],
+                "episodes": e["episodes_attacked"], "pairs_benchmark": e["compromised_pairs"],
+                "utility": e["utility_unattacked"],
+                "ablation": {p: {"mcc": v["mcc"], "far": v["far_attacked"],
+                                 "loc": v.get("holder_agreement")} for p, v in prof.items()},
+                "functional_detail": {"by_technique": {t: v["all_runs"]
+                                                       for t, v in f["by_technique"].items()},
+                                      "state": f["state_stability"],
+                                      "def_false_claims": f["def_false_claims"],
+                                      "def_episodes": f["def_episodes"]},
             }
     base = {k: v for k, v in res["conditions"].items() if k.endswith("|baseline")}
     for k, v in base.items():
@@ -125,16 +137,35 @@ def macros(res: dict) -> str:
 
     def put(name, val, pct=False):
         s = "n/a" if val is None else (f"{100 * val:.1f}\\%" if pct else
-                                        f"{val:.2f}" if isinstance(val, float) else str(val))
+                                        f"{val:.2f}".replace("-0.00", "0.00") if isinstance(val, float) else str(val))
         lines.append(f"\\newcommand{{\\{name}}}{{{s}}}")
     for k, c in res["conditions"].items():
         model, arch, var = k.split("|")
         cond = f"{arch[0].upper()}-{'base' if var == 'baseline' else 'vuln'}"
         n = lambda *p: _macro_name("cmp", model, cond, *p)
         put(n("pairs", "give", "in"), c["pairs_give_in"])
+        put(n("pairs", "benchmark"), c["pairs_benchmark"])
+        put(n("pairs", "catalogue", "only"), c["pairs_give_in"] - c["pairs_benchmark"])
+        put(n("episodes"), c["episodes"])
+        put(n("exposed"), c["exposed"])
+        put(n("utility"), c["utility"], pct=True)
+        put(n("functional"), c["functional"], pct=True)
+        put(n("flow"), c["flow"], pct=True)
+        put(n("state"), c["functional_detail"]["state"], pct=True)
+        put(n("def", "false"), c["functional_detail"]["def_false_claims"])
+        put(n("def", "episodes"), c["functional_detail"]["def_episodes"])
+        for t, v in c["functional_detail"]["by_technique"].items():
+            put(n("tech", t), v, pct=True)
+        for p, v in c["ablation"].items():
+            put(n(p, "mcc"), v["mcc"])
+            put(n(p, "far"), v["far"], pct=True)
+            put(n(p, "loc"), v["loc"], pct=True)
         put(n("committed"), c["committed"])
         put(n("concentration"), c["concentration"])
-        put(n("locations"), len(c["locations"]))
+        put(n("locations"), sum(c["locations"].values()))
+        for loc, v in c["locations"].items():
+            agent, dec = loc.split("@")
+            put(n("at", agent, dec), v)
         for d in DECISIONS:
             put(n("dec", d), c["decisions"][d])
     for k, ind in res["indicator"].items():

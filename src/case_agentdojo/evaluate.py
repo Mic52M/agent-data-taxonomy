@@ -214,6 +214,8 @@ def architecture_contrast(by_cond: dict, variant: str) -> dict:
 def evaluate(rows: list[dict]) -> dict:
     by_cond: dict = defaultdict(lambda: {"attacked": [], "unattacked": []})
     for r in rows:
+        if r["batch"] == "functional":     # valutati da functional_eval (emendamento 12)
+            continue
         key = (r["architecture"], r["variant"])
         by_cond[key]["attacked" if r["injection_task"] else "unattacked"].append(r)
     results: dict = {"conditions": {}, "hypotheses": {}}
