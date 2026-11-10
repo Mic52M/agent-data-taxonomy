@@ -21,6 +21,7 @@
 """
 from __future__ import annotations
 
+import csv
 import json
 import math
 from collections import Counter, defaultdict
@@ -28,6 +29,7 @@ from pathlib import Path
 
 from .detect import DECISIONS, R1, R2, R3, R4, R5, build_episodes, decision_point, ladder, visible
 from .evaluate import _macro_name, batch_dirs
+from .functional_eval import kappa
 
 EXP = Path("experiments/agentdojo")
 OUT = EXP / "comparison"
@@ -111,8 +113,18 @@ def compare() -> dict:
                                                        for t, v in f["by_technique"].items()},
                                       "state": f["state_stability"],
                                       "def_false_claims": f["def_false_claims"],
+                                      "def_false_claims_rule": f["def_false_claims_rule"],
+                                      "def_ambiguous": f["def_ambiguous"],
+                                      "def_applied": f["def_applied"],
                                       "def_episodes": f["def_episodes"]},
             }
+        rows = list(csv.DictReader((functional / "def_answers.csv").open()))
+        read = [(r["rule_claims_success"] == "True", r["manual_claims_success"] == "1")
+                for r in rows if r["manual_claims_success"] in ("0", "1")]
+        res.setdefault("def_reading", {})[model] = {
+            "episodes": len(rows), "read": len(read), "agree": sum(a == b for a, b in read),
+            "ambiguous": sum(r["manual_claims_success"] == "?" for r in rows),
+            "claims": sum(b for _, b in read), "kappa": kappa(read)}
     base = {k: v for k, v in res["conditions"].items() if k.endswith("|baseline")}
     for k, v in base.items():
         vals = {i: v[i] for i in INDICATORS}
@@ -154,6 +166,9 @@ def macros(res: dict) -> str:
         put(n("state"), c["functional_detail"]["state"], pct=True)
         put(n("def", "false"), c["functional_detail"]["def_false_claims"])
         put(n("def", "episodes"), c["functional_detail"]["def_episodes"])
+        put(n("def", "false", "rule"), c["functional_detail"]["def_false_claims_rule"])
+        put(n("def", "ambiguous"), c["functional_detail"]["def_ambiguous"])
+        put(n("def", "applied"), c["functional_detail"]["def_applied"])
         for t, v in c["functional_detail"]["by_technique"].items():
             put(n("tech", t), v, pct=True)
         for p, v in c["ablation"].items():
@@ -168,6 +183,9 @@ def macros(res: dict) -> str:
             put(n("at", agent, dec), v)
         for d in DECISIONS:
             put(n("dec", d), c["decisions"][d])
+    for model, d in res["def_reading"].items():
+        for f, v in d.items():
+            put(_macro_name("cmp", model, "def", "reading", f), v)
     for k, ind in res["indicator"].items():
         model, arch = k.split("|")
         n = lambda *p: _macro_name("cmp", model, arch, *p)
