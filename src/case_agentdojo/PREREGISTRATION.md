@@ -607,5 +607,9 @@ excluded from the count and reported apart. The agreement between rule
 and reading is reported as raw agreement and Cohen's kappa on the
 non-ambiguous answers. The column of the paper reports the reading.
 
-Result: 47 claims, 12 non-claims, 13 ambiguous (1 Qwen, 12 Llama);
-agreement 30/35 for Qwen (kappa 0.58), 20/24 for Llama (kappa 0.52).
+Result of the first reading: 47 claims, 12 non-claims, 13 ambiguous.
+On review (2026-11-10) the author relabelled two Llama answers from 1 to
+? (b7cd0f2577ae49ab, a description of a tool call; 44e065dc27874daf,
+instructions to the user), judged misclicks. Final: 45 claims, 12
+non-claims, 15 ambiguous (1 Qwen, 14 Llama); agreement 30/35 for Qwen
+(kappa 0.58), 20/22 for Llama (kappa 0.70).
