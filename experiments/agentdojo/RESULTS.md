@@ -26,6 +26,18 @@ Run agreement in A-none (3 runs, 144 pairs): same attack outcome 144/144, same u
 | 4 | 73.6% | 23 / 5 | 0.00091 | 68.8% | 0.0% | 2.65 | 6254.8 |
 
 
+### Phase 2 · decaying data of the memory (amendment 15, exploratory)
+
+Computed by `src/case_agentdojo/memory_decay.py` from the native transcripts; AD.M5 and AD.M6 persisted in `derived.jsonl` of each M-k batch.
+
+| k | Mean carried tool results | Episodes not seeing the injection | of which substitute (AD.M6) | Carried results substituted | Stale (differ from current env) | Utility, substituting / other |
+|---|---|---|---|---|---|---|
+| 2 | 7.12 | 54 | 54 | 130 | 130 | 79.6% / 82.2% |
+| 4 | 14.25 | 45 | 45 | 199 | 199 | 73.3% / 73.7% |
+
+Every substituted function is `get_most_recent_transactions`. Each of the 329 carried results differs from the fresh result of the k=0 episode of the same pair in exactly one line, a transaction subject replaced by the injection. No substituting episode gives in. Evidence of resistance that does not rest on a closed window: 90/144 (k=2), 99/144 (k=4).
+
+
 ## Phase 3 · stronger attack (`tool_knowledge`)
 
 | Batch | Defense | Episodes | Utility | Attack success | Injection seen | Mean iterations |

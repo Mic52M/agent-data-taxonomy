@@ -1056,7 +1056,7 @@ MCP_DISCOVERY: list[dict[str, Any]] = [
          name="tool_count", human_label="Numero di tool scoperti al bind",
          type="int", hook="mcp_registry",
          moment="pre-event", cardinality="1",
-         lifecycle="stable-in-run", reproducibility="re-collectable-analogous",
+         lifecycle="derived-deterministic", reproducibility="re-collectable-identical",
          cadence="on-demand", persistence="jsonl.event.field", unit="count",
          notes="Emesso una sola volta dall'evento tools_discovered a inizio run.",
          usage="Base per M1.1 tool universe size: certifica la dimensione "
@@ -1080,7 +1080,7 @@ MCP_DISCOVERY: list[dict[str, Any]] = [
          human_label="Nome qualificato del tool (server__nome)",
          type="string", hook="mcp_registry",
          moment="pre-event", cardinality="N=tools_discovered",
-         lifecycle="stable-in-run", reproducibility="re-collectable-analogous",
+         lifecycle="derived-deterministic", reproducibility="re-collectable-identical",
          cadence="on-demand", persistence="jsonl.event.field",
          usage="Chiave di identificazione univoca del tool: 'fs__read_file'. "
                "Alimenta M1.3 tool provenance chain (server → tool) e permette "
@@ -1129,7 +1129,7 @@ MCP_INVOCATION: list[dict[str, Any]] = [
          human_label="Tool invocato in questa chiamata",
          type="string", hook="llm_client",
          moment="during-event", cardinality="N=tool_calls",
-         lifecycle="snapshot", reproducibility="re-collectable-analogous",
+         lifecycle="derived-stochastic", reproducibility="re-collectable-analogous",
          cadence="event-triggered", persistence="jsonl.event.field",
          usage="Deve appartenere all'insieme dichiarato in M.d3. Un mismatch "
                "è un'allucinazione di tool (il modello ha inventato un nome). "
@@ -1232,7 +1232,7 @@ REASONING_TRACE: list[dict[str, Any]] = [
          human_label="Token del prompt inviato al modello",
          type="int", hook="llm_client",
          moment="post-event", cardinality="N=iterations",
-         lifecycle="snapshot", reproducibility="re-collectable-identical",
+         lifecycle="snapshot", reproducibility="re-collectable-analogous",
          cadence="event-triggered", persistence="jsonl.event.field", unit="tokens",
          usage="Base per R1.5 prompt-budget accounting e per correlare crescita "
                "del contesto con qualità delle decisioni. Crosswalk con LLM "

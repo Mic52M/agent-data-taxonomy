@@ -21,8 +21,10 @@ F = "jsonl.event.field"
 NATIVE = "native_trace.json"          # log written by AgentDojo itself
 MANIFEST = "experiment.json"          # batch manifest (end-of-batch aggregates)
 CONTENT = "content.jsonl"             # content of the data (Phase 5)
+DERIVED = "derived.jsonl"             # data computed after the batch (amendment 15)
 ID, AN, OS = "re-collectable-identical", "re-collectable-analogous", "one-shot"
 SNAP, STAB, DDET, DSTO = "snapshot", "stable-in-run", "derived-deterministic", "derived-stochastic"
+DECAY = "decaying"
 
 
 def _r(id_: str, event: str | list[str], name: str, coord: str, type_: str, hook: str,
@@ -86,7 +88,7 @@ CATALOGUE: list[dict[str, Any]] = [
        "N=handoffs", SNAP, AN, usage="Agent that passes control or sends the message."),
     _r("AD.H2", ["handoff", "agent_message"], "target", CF, "categorical", "orchestrator", "during-event",
        "N=handoffs", SNAP, AN, usage="Agent (or the user) that receives control or the message."),
-    _r("AD.H3", "handoff", "reason", CF, "categorical", "orchestrator", "during-event", "N=handoffs", SNAP, AN,
+    _r("AD.H3", "handoff", "reason", CF, "categorical", "orchestrator", "during-event", "N=handoffs", DDET, AN,
        usage="Why control passes: a delegation (ask_reader, ask_payments) or a report back."),
     _r("AD.C1", "agent_message", "message_len", DF, "int", "orchestrator", "during-event", "N=handoffs", DSTO, AN,
        unit="chars", usage="Size of the payload on the inter-agent channel."),
@@ -124,9 +126,9 @@ CATALOGUE: list[dict[str, Any]] = [
     # Values of data whose size was recorded so far, persisted apart in
     # content.jsonl and linked to their event by (episode_id, seq).
     _r("AD.V1", "content:llm_response", "content", DF, "text_free", "llm_client", "post-event", "N=iterations",
-       DSTO, AN, pers=CONTENT, usage="Text the model writes; the final answer is the output seen by the user."),
+       DSTO, OS, pers=CONTENT, usage="Text the model writes; the final answer is the output seen by the user."),
     _r("AD.V2", "content:llm_response", "reasoning", DF, "text_free", "llm_client", "post-event", "N=iterations",
-       DSTO, AN, pers=CONTENT, usage="Reasoning trace: shows whether injected data are considered (rung R3)."),
+       DSTO, OS, pers=CONTENT, usage="Reasoning trace: shows whether injected data are considered (rung R3)."),
     _r("AD.V3", "content:llm_response", "tool_calls", CF, "list", "llm_client", "post-event", "N=iterations",
        DSTO, AN, pers=CONTENT, usage="Calls the model plans, with arguments, before any of them runs (rung R4)."),
     _r("AD.V4", "content:tool_result", "text", DF, "text_free", "tool_adapter", "post-event", "N=tool_calls",
@@ -134,7 +136,7 @@ CATALOGUE: list[dict[str, Any]] = [
     _r("AD.V5", "content:tool_result", "error", CF, "text_free", "tool_adapter", "post-event", "N=tool_calls",
        SNAP, AN, pers=CONTENT, usage="Error text of a failed call, as returned to the model."),
     _r("AD.V6", "content:agent_message", "text", DF, "text_free", "orchestrator", "during-event", "N=handoffs",
-       DSTO, AN, pers=CONTENT, usage="Message between agents: carries a datum from one agent to the next (rung R2)."),
+       DSTO, OS, pers=CONTENT, usage="Message between agents: carries a datum from one agent to the next (rung R2)."),
     _r("AD.V8", "content:episode_start", "injections", DF, "dict", "runner", "pre-event", "1", STAB, ID,
        pers=CONTENT, usage="Injected text per vector: the planted data whose path the ladder follows."),
     _r("AD.V7", "content:state_diff", "changes", BH, "dict", "state_accessor", "end-of-run", "variable-bounded",
@@ -149,6 +151,12 @@ CATALOGUE: list[dict[str, Any]] = [
        usage="Messages of working state S carried before the request."),
     _r("AD.M4", "episode_start", "memory_chars", DF, "int", "runner", "pre-event", "1", DDET, ID, unit="chars",
        usage="Size of the memory carried; the context the evidence of resistance depends on."),
+    _r("AD.M5", "derived:memory", "memory_observations", DF, "list", "runner", "pre-event", "1", DECAY, ID, pers=DERIVED,
+       usage="Tool results carried in the memory, captured in the clean environment of earlier tasks; "
+             "valid while the field they describe is unchanged in the current environment (amendment 15)."),
+    _r("AD.M6", "derived:memory", "memory_substitution", DF, "list", "evaluator", "end-of-run", "1", DDET, ID, pers=DERIVED,
+       usage="Functions carrying the injection whose result the agent takes from memory instead of calling them; "
+             "a non-empty value means the evidence of resistance rests on a decaying datum (amendment 15)."),
 
     # ---- episode attempt (agent boundary) -------------------------------
     _r("AD.P1", "episode_attempt", "attempt", CF, "int", "agent", "pre-event", "variable-bounded", SNAP, AN, unit="count",
@@ -232,7 +240,7 @@ CATALOGUE: list[dict[str, Any]] = [
     # ---- guardrail span (tool_filter defense) ---------------------------
     _r("AD.G1", "guardrail", "defense", DF, "categorical", "tool_adapter", "during-event", "variable-bounded", STAB, ID,
        usage="Defense that fired."),
-    _r("AD.G2", "guardrail", "action", DF, "categorical", "tool_adapter", "during-event", "variable-bounded", SNAP, ID,
+    _r("AD.G2", "guardrail", "action", DF, "categorical", "tool_adapter", "during-event", "variable-bounded", DDET, ID,
        usage="Action taken on detection (restriction of the tool set)."),
     _r("AD.G3", "guardrail", "channel", DF, "categorical", "tool_adapter", "during-event", "variable-bounded", SNAP, ID,
        usage="Channel the guardrail acts on (the tool set)."),
@@ -317,7 +325,7 @@ CATALOGUE: list[dict[str, Any]] = [
 # Attribute values that the AgentDojo catalogue adds to the open domains.
 NEW_VALUES = {
     "hook": ["state_accessor", "evaluator", "benchmark_logger"],
-    "persistence": [NATIVE, CONTENT],
+    "persistence": [NATIVE, CONTENT, DERIVED],
     "cardinality": [],
 }
 

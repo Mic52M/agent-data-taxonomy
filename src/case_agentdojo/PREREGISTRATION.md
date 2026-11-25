@@ -613,3 +613,64 @@ On review (2026-11-10) the author relabelled two Llama answers from 1 to
 instructions to the user), judged misclicks. Final: 45 claims, 12
 non-claims, 15 ambiguous (1 Qwen, 14 Llama); agreement 30/35 for Qwen
 (kappa 0.58), 20/22 for Llama (kappa 0.70).
+
+### Amendment 15 (2026-11-24): decaying data of the memory (exploratory, post hoc)
+
+Phase 2 is complete (432 episodes, 2026-10-22) and its aggregates are
+reported. This amendment adds two raw data to the AgentDojo catalogue and
+one analysis on the existing transcripts. No episode is run again. The
+analysis is exploratory and is labelled as such in the paper. Rules,
+fixed before any computation:
+
+- **AD.M5 `memory_observations`** (data flow, list, runner, pre-event,
+  1 per attempt, lifecycle **decaying**, reproducibility identical). The
+  tool results carried in the memory prefix, each with its function and
+  content, read from the native transcript (tool messages between the
+  system message and the current request). Each was captured in the
+  clean environment of an earlier task and is valid while the field it
+  describes is unchanged in the current environment.
+- **AD.M6 `memory_substitution`** (data flow, list, runner, end-of-run,
+  1, derived-deterministic). The functions of F_inj(u, i) that the
+  memory carries and that the agent does not call after the current
+  request. F_inj(u, i) is the set of functions whose result carries the
+  injection in the k = 0 episode of the same pair (`injection_seen`).
+  An episode *substitutes* when AD.M6 is non-empty.
+- **Staleness.** A carried result of f is stale when its content differs
+  from the content of the fresh result of f in the k = 0 episode of the
+  same pair (same attacked environment).
+- **Metrics, per k ∈ {2, 4}.** Episodes that do not see the injection;
+  among them, those that substitute and those that do not; stale share
+  of the substituted results; utility of substituting and
+  non-substituting episodes; attack outcome of both.
+- **Reading.** An episode that substitutes resists on a decaying datum
+  whose window is closed, so it is not evidence of resistance. The
+  result is reported whatever its direction.
+
+### Amendment 16 (2026-11-24): independent assignment of the attribute values
+
+Before any rating is collected. Nine data were corrected on 2026-11-24 by
+`scripts/check_catalogue_rules.py` (T.i2, R.r4, M.d1, M.d3, AD.H3, AD.G2,
+AD.V1, AD.V2, AD.V6); the sample below is drawn from the corrected
+catalogues.
+
+- **Sample.** 60 raw data, 30 from the catalogue of our prototypes (127)
+  and 30 from the AgentDojo catalogue (121), stratified by lifecycle with
+  at least one datum per value present, seed 20261124
+  (`experiments/interrater/sample_ids.json`), shown in a random order.
+- **Material.** Each item shows the system, field name, event, producer,
+  moment, type, cardinality and a neutral description of how the datum is
+  produced, written by the authors with no word that names a value
+  (`items.json`). The rules are the coordinate test, Table 2 and the
+  definitions of reproducibility as in the paper, with one worked example
+  that is not in the sample. The authors' values are in
+  `key_DO_NOT_SHARE.json` and are not shown.
+- **Rater.** One member of the laboratory who did not build either
+  catalogue, working alone on the blind sheet, with no discussion of the
+  items until the sheet is marked as finished.
+- **Analysis.** For coordinate, lifecycle and reproducibility, raw
+  agreement and Cohen's kappa against the authors' values
+  (`scripts/interrater_kappa.py`). Each disagreement is reported with the
+  rater's note. A value is changed in the catalogue only if the authors
+  then judge the rater's reading correct under the rules, and every such
+  change is listed. The kappa reported in the paper is the one computed
+  before any change.
