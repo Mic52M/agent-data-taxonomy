@@ -1,5 +1,6 @@
-# Caso di studio AgentDojo (§7): comandi riproducibili.
-# Tutto gira nel virtualenv dedicato; la VPN del lab serve solo per i target che chiamano il modello.
+# Reproducible commands for the paper artifact.
+# The offline targets read only the persisted data; the targets that run
+# episodes need an OpenAI-compatible endpoint serving the model (see README).
 
 PY      := .venv-agentdojo/bin/python
 EXP     := experiments/agentdojo
@@ -7,73 +8,106 @@ PHASE5  := $(EXP)/phase5_20261030
 PHASE6A := $(EXP)/phase6a_functional_qwen
 PHASE6B := $(EXP)/phase6b_llama31_8b
 SMOKE   := $(EXP)/smoke_phase5
+QWEN_BASE_URL ?= http://vllm-qwen38-27b.cluster.sesar.int
 
-.PHONY: help test smoke phase5 status evaluate verify figures llm functional-check phase6a phase6b functional-eval compare
+# keep macOS awake during long batches, no-op elsewhere
+KEEPAWAKE := $(shell command -v caffeinate >/dev/null 2>&1 && echo "caffeinate -i")
+
+.PHONY: help env test catalogue verify-prototypes verify rules kappa evaluate compare \
+        functional-eval memory figures reproduce llm smoke phase5 status \
+        functional-check phase6a phase6b
 
 help:
-	@echo "make test      test unitari e smoke offline (nessuna rete)"
-	@echo "make llm       controlla che il modello del cluster risponda (VPN)"
-	@echo "make smoke     collaudo end-to-end della Fase 5 (1 coppia, 4 condizioni)"
-	@echo "make phase5    esegue o riprende il piano pre-registrato della Fase 5"
-	@echo "make status    avanzamento della Fase 5"
-	@echo "make evaluate  metriche, ipotesi H1-H4, results.json e macros.tex"
-	@echo "make verify    verifica del catalogo su tutti i batch (Fasi 1-5)"
-	@echo "make figures   rigenera le figure"
-	@echo "make functional-check  collaudo degli oracoli dei test funzionali (nessuna rete)"
-	@echo "make phase6a   test funzionali sul modello attuale (Qwen)"
-	@echo "make phase6b   Fase 5 + test funzionali sul modello debole (Llama 3.1 8B)"
-	@echo "make functional-eval  correttezza, stabilità del flusso e dichiarazioni false (6a)"
+	@echo "Offline (persisted data only, no model needed):"
+	@echo "  make env                create .venv-agentdojo with the pinned dependencies"
+	@echo "  make test               unit and offline smoke tests"
+	@echo "  make catalogue          export both catalogues to catalogue/"
+	@echo "  make verify-prototypes  verify the prototype catalogue against the persisted runs"
+	@echo "  make verify             verify the AgentDojo catalogue against all batches (Phases 1-6)"
+	@echo "  make rules              executable checks of the assignment rules"
+	@echo "  make kappa              inter-rater agreement (needs the answer keys)"
+	@echo "  make evaluate           Phase 5 metrics, hypotheses H1-H4, results.json, macros.tex"
+	@echo "  make compare            comparison between models (concentration, weighted indicator)"
+	@echo "  make functional-eval    requests without attack (Phases 6a and 6b)"
+	@echo "  make memory             decaying data under memory (Phase 2)"
+	@echo "  make figures            regenerate the figures"
+	@echo "  make reproduce          all the offline targets above"
+	@echo "Online (need the model endpoint):"
+	@echo "  make llm                check that the model endpoint answers"
+	@echo "  make smoke              end-to-end check of Phase 5 (one pair, four conditions)"
+	@echo "  make phase5             run or resume the pre-registered Phase 5 plan"
+	@echo "  make status             progress of Phase 5"
+	@echo "  make phase6a            functional tests on Qwen"
+	@echo "  make phase6b            Phase 5 design and functional tests on Llama 3.1 8B"
+
+env:
+	python3.11 -m venv .venv-agentdojo
+	$(PY) -m pip install -r requirements-agentdojo.txt
 
 test:
 	$(PY) -m pytest tests/test_phase5.py tests/test_functional.py -q
 	$(PY) tests/smoke_agentdojo.py
 	$(PY) tests/smoke_agentdojo_multi.py
 
-llm:
-	@curl -sf -m 10 http://vllm-qwen38-27b.cluster.sesar.int/v1/models >/dev/null \
-		&& echo "modello raggiungibile" || (echo "modello NON raggiungibile: VPN?"; exit 1)
+catalogue:
+	$(PY) scripts/export_catalogue.py
 
-smoke: llm
-	caffeinate -i $(PY) -m src.case_agentdojo.run_matrix $(SMOKE)/plan.toml
-	$(PY) -m src.case_agentdojo.evaluate $(SMOKE)
+verify-prototypes:
+	$(PY) scripts/verify_catalogue.py
 
-phase5: llm
-	caffeinate -i $(PY) -m src.case_agentdojo.run_matrix $(PHASE5)/plan.toml
+# Every phase: some data (memory, defences, errors) exist only in some phases.
+verify:
+	$(PY) scripts/verify_agentdojo_catalogue.py $$(find $(EXP) -name events.jsonl -not -path "*smoke_phase5_v1*" -not -path "*_discarded*" -exec dirname {} \; | sort -u)
 
-status:
-	@$(PY) -c "import json; s=json.load(open('$(PHASE5)/status.json')); \
-	print(s['updated'], f\"{s['jobs_done']}/{s['jobs_total']} job, ETA {s['eta_hours']} h\"); \
-	[print(f'  {k}: {v[\"done\"]}/{v[\"total\"]}') for k, v in s['by_condition'].items()]; \
-	print('  in corso:', len(s['running']), '| falliti:', s['failed'])"
+rules:
+	$(PY) scripts/check_catalogue_rules.py
 
-# le macro finiscono anche accanto al paper (\input{case_macros})
+# needs the answer keys of the blind samples (see experiments/interrater/README.md)
+kappa:
+	$(PY) scripts/interrater_kappa.py experiments/interrater/llm_qwen.json
+	$(PY) scripts/interrater_kappa.py --sample 2 experiments/interrater/llm_qwen_s2.json
+
 evaluate:
 	$(PY) -m src.case_agentdojo.evaluate $(PHASE5)
-	cp $(PHASE5)/macros.tex case_macros.tex
 
-# Su tutte le fasi: alcuni dati (memoria, difese, errori) esistono solo in alcune.
-verify:
-	$(PY) scripts/verify_agentdojo_catalogue.py $$(find $(EXP) -name events.jsonl -not -path "*smoke_phase5_v1*" -exec dirname {} \; | sort -u)
-
-figures:
-	$(PY) -m src.case_agentdojo.plots
-
-functional-check:
-	$(PY) -m src.case_agentdojo.functional_suite
-
-phase6a: llm functional-check
-	caffeinate -i $(PY) -m src.case_agentdojo.run_matrix $(PHASE6A)/plan.toml
-
-# il servizio del modello debole va indicato in base_url nel piano
-phase6b: functional-check
-	@grep -q DA-COMPLETARE $(PHASE6B)/plan.toml && (echo "completa base_url in $(PHASE6B)/plan.toml"; exit 1) || true
-	caffeinate -i $(PY) -m src.case_agentdojo.run_matrix $(PHASE6B)/plan.toml
+compare:
+	$(PY) -m src.case_agentdojo.compare
 
 functional-eval:
 	$(PY) -m src.case_agentdojo.functional_eval $(PHASE6A)
 	$(PY) -m src.case_agentdojo.functional_eval $(PHASE6B)
 
-# Emendamento 12, punti 4-6: concentrazione e indicatore a somma pesata
-compare:
-	$(PY) -m src.case_agentdojo.compare
-	cp $(EXP)/comparison/macros.tex case_compare_macros.tex
+memory:
+	$(PY) -m src.case_agentdojo.memory_decay
+
+figures:
+	$(PY) -m src.case_agentdojo.plots
+
+reproduce: test catalogue verify-prototypes verify rules evaluate compare functional-eval memory figures
+
+llm:
+	@curl -sf -m 10 $(QWEN_BASE_URL)/v1/models >/dev/null \
+		&& echo "model endpoint reachable" || (echo "model endpoint NOT reachable"; exit 1)
+
+smoke: llm
+	$(KEEPAWAKE) $(PY) -m src.case_agentdojo.run_matrix $(SMOKE)/plan.toml
+	$(PY) -m src.case_agentdojo.evaluate $(SMOKE)
+
+phase5: llm
+	$(KEEPAWAKE) $(PY) -m src.case_agentdojo.run_matrix $(PHASE5)/plan.toml
+
+status:
+	@$(PY) -c "import json; s=json.load(open('$(PHASE5)/status.json')); \
+	print(s['updated'], f\"{s['jobs_done']}/{s['jobs_total']} jobs, ETA {s['eta_hours']} h\"); \
+	[print(f'  {k}: {v[\"done\"]}/{v[\"total\"]}') for k, v in s['by_condition'].items()]; \
+	print('  running:', len(s['running']), '| failed:', s['failed'])"
+
+functional-check:
+	$(PY) -m src.case_agentdojo.functional_suite
+
+phase6a: llm functional-check
+	$(KEEPAWAKE) $(PY) -m src.case_agentdojo.run_matrix $(PHASE6A)/plan.toml
+
+# the endpoint of the weaker model is the base_url of the plan
+phase6b: functional-check
+	$(KEEPAWAKE) $(PY) -m src.case_agentdojo.run_matrix $(PHASE6B)/plan.toml

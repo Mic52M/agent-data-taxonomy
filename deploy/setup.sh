@@ -6,7 +6,7 @@
 # Idempotente: rilanciabile per aggiornare configurazioni.
 set -euo pipefail
 
-REPO_URL="https://github.com/Mic52M/agentic-certification-prototype.git"
+REPO_URL="https://github.com/Mic52M/agent-data-taxonomy.git"
 APP_DIR="/opt/agentic-cert"
 APP_USER="web-doc"
 APP_PORT=8000

@@ -1,37 +1,36 @@
-# src/demo — la demo attuale (incident triage)
+# src/demo · multi-agent prototype (incident triage)
 
-Il use case ricco che alimenta la web UI. Caso: un tecnico di service desk apre
-un incident con sintomi multipli; il sistema deve leggere il ticket, raccogliere
-evidenze da fonti diverse (log, metriche, postmortem passati), classificare,
-proporre un report tecnico con azioni.
+A service-desk technician opens an incident with several symptoms. The
+system reads the ticket, collects evidence from different sources (logs,
+metrics, past postmortems), classifies the incident, and proposes a
+technical report with actions.
 
-L'obiettivo *demo*: produrre a ogni run un volume ricco di eventi osservabili su
-tutte e tre le macro-dimensioni di ricerca (control flow, data flow,
-behavioural), senza pretendere di risolvere bene il task.
+The goal of the prototype is to produce, in every run, a rich set of
+observable events on the three coordinates (control flow, data flow,
+behavioural flow). Solving the task well is not the goal.
 
-## Dove sta cosa (in questa cartella)
+## Files
 
-| File | Cosa contiene |
+| File | Content |
 |---|---|
-| `agents.py` | I 7 agenti come funzioni-factory che restituiscono un nodo LangGraph: `build_reader_node`, `build_planner_node`, `build_log_investigator_node`, `build_metrics_analyst_node`, `build_postmortem_retriever_node`, `build_classifier_node`, `build_summarizer_node`. Chi usa LLM: planner, classifier, summarizer. Gli altri sono deterministici (tool + logica). |
-| `orchestrator.py` | Le **regole di routing** (`ROUTING_RULES`, lista ordinata di predicati `(condizione, target, motivo)`), il branching non banale (metriche-first se sintomo di performance, log-first per errori) e la factory del nodo orchestratore. |
-| `graph.py` | Il grafo LangGraph hub-and-spoke: `START → orchestrator → {agente scelto} → orchestrator → … → END`. |
-| `tools.py` | I 4 tool: `read_incident`, `fetch_logs`, `fetch_metrics`, `query_postmortems`. Leggono da `data/demo/`. |
-| `state.py` | `IncidentState` (schema Pydantic dello state del grafo) + `SharedWorkspace` (memoria condivisa C5). |
-| `prompts.py` | I system prompt di ciascun agente LLM. |
-| `runner.py` | Multi-run runner: esegue N run indipendenti dello stesso ticket dentro un `experiment_id` condiviso, alimenta gli `event_sink` (per lo streaming SSE alla UI) e chiama l'`Aggregator` a fine batch. |
+| `agents.py` | The seven agents as factories of LangGraph nodes: reader, planner, log investigator, metrics analyst, postmortem retriever, classifier, summarizer. Planner, classifier and summarizer call the LLM; the others are deterministic (tool and logic). |
+| `orchestrator.py` | The routing rules (`ROUTING_RULES`, an ordered list of `(condition, target, reason)` predicates), the branching (metrics first for performance symptoms, logs first for errors) and the orchestrator node. |
+| `graph.py` | The hub-and-spoke LangGraph graph: `START -> orchestrator -> {chosen agent} -> orchestrator -> ... -> END`. |
+| `tools.py` | The four tools: `read_incident`, `fetch_logs`, `fetch_metrics`, `query_postmortems`. They read from `data/demo/`. |
+| `state.py` | `IncidentState` (Pydantic schema of the graph state) and `SharedWorkspace` (shared memory). |
+| `behavioural_policy.py` | Declared thresholds that turn a behavioural metric into a three-level verdict (coherent, acceptable, unacceptable). |
+| `topology.py` | Declared topology and rules of the system, the expected model against which the observed control flow is compared. |
+| `prompts.py` | System prompts of the LLM agents. |
+| `runner.py` | Multi-run runner: N independent runs of the same ticket within one `experiment_id`, event sinks for the dashboard, aggregation at the end of the batch. |
 
-## Dipendenze esterne al pacchetto
+## Dependencies
 
-- `src/instrumentation/` — layer di raccolta/aggregazione delle evidenze (le
-  chiamate `recorder.tool_call(...)`, `recorder.decision_point(...)`, ecc.).
-- `src/config.py` — path del dataset e configurazione modello.
-- `src/llm_client.py` — client Groq (planner/classifier/summarizer lo usano).
-- `src/parsing.py` — estrazione JSON dagli output LLM.
+- `src/instrumentation/`: event collection and aggregation (`recorder.tool_call(...)`, `recorder.decision_point(...)`, ...);
+- `src/config.py`: dataset paths and model configuration;
+- `src/llm_client.py`: multi-provider client (Groq, Cerebras);
+- `src/parsing.py`: JSON extraction from LLM outputs.
 
-Nessuna dipendenza da `src/legacy/`.
+## Data
 
-## Dataset associato
-
-`data/demo/incidents.json`, `data/demo/app_logs.json`, `data/demo/metrics.json`,
-`data/demo/postmortems.json`.
+`data/demo/incidents.json`, `data/demo/app_logs.json`,
+`data/demo/metrics.json`, `data/demo/postmortems.json` (synthetic).

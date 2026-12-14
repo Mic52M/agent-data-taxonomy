@@ -58,7 +58,6 @@ EXPERIMENT_DELAY_S: float = float(os.getenv("EXPERIMENT_DELAY_S", "1.0"))
 
 # --- Paths ---------------------------------------------------------------
 DATA_DIR = PROJECT_ROOT / "data"
-TRACES_DIR = PROJECT_ROOT / "traces"
 EXPERIMENTS_DIR = PROJECT_ROOT / "experiments"
 
 # Dataset della demo attuale (incident triage) in data/demo/.
@@ -67,11 +66,6 @@ INCIDENTS_PATH = DEMO_DATA_DIR / "incidents.json"
 APP_LOGS_PATH = DEMO_DATA_DIR / "app_logs.json"
 METRICS_PATH = DEMO_DATA_DIR / "metrics.json"
 POSTMORTEMS_PATH = DEMO_DATA_DIR / "postmortems.json"
-
-# Dataset del vecchio prototipo (mail troubleshooting) in data/legacy/.
-LEGACY_DATA_DIR = DATA_DIR / "legacy"
-KNOWLEDGE_BASE_PATH = LEGACY_DATA_DIR / "knowledge_base.json"
-TICKETS_PATH = LEGACY_DATA_DIR / "tickets.json"
 
 
 def require_api_key() -> str:

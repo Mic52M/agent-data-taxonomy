@@ -32,12 +32,11 @@ src/demo_mcp/
 ## Prerequisites
 
 - Python venv (`.venv`) at repo root
-- SESAR-lab VPN active (`sesarlab-vpn`) — the Qwen endpoint is
-  behind it
+- an OpenAI-compatible endpoint serving the model, set in `QWEN_BASE_URL`
 - `npx` in PATH — used to launch the official MCP filesystem server
 
-Nothing else is committed to the repo (all traces go to
-`experiments/mcp/`, which is gitignored).
+Every run writes its traces to `experiments/mcp/`; the runs used in
+the paper are committed there.
 
 ## Quickstart
 
