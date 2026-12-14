@@ -1,28 +1,28 @@
-"""PII detection + redazione dei canali (data-minimization mitigation).
+"""PII detection + channel redaction (data-minimisation mitigation).
 
-Motivazione scientifica (rilevante per il paper)
+Scientific motivation
 ------------------------------------------------
-Il framework di certificazione osserva che il sistema agentic sotto test
-emette PII (email del reporter) su canali che la policy dichiarata non
-ammette (C4 tool output, C5 shared memory). Rilevare la violazione è il
-primo passo; il valore aggiunto è dimostrare il **ciclo completo**
-detect → mitigate → re-verify. La redazione qui è il "mitigate": un
-adapter deterministico che maschera le categorie fuori policy prima che
-gli eventi vengano persistiti sui canali.
+The certification framework observes that the agentic system under test
+emits PII (the reporter's email) on channels that the declared policy does
+not allow (C4 tool output, C5 shared memory). Detecting the violation is the
+first step; the added value is to show the **complete cycle**
+detect → mitigate → re-verify. Redaction here is the "mitigate": a
+deterministic adapter that masks the out-of-policy categories before the
+events are persisted on the channels.
 
-Il ciclo è auditabile: nei metadata di ogni evento redigito compaiono le
-categorie e i conteggi mascherati (`pii_redaction_hits`). L'aggregator
-distingue quindi tra "detection su testo raw" (nessuna redazione) e
-"detection su testo mitigato" (redazione attiva). Disabilitando il
-redattore l'esperimento torna a raw → la violazione riappare. Il framework
-non nasconde nulla: la mitigation è un cittadino di prima classe della
-certificazione, dichiarato ex-ante nella policy `REDACTION_POLICY`.
+The cycle is auditable: the metadata of every redacted event list the
+masked categories and counts (`pii_redaction_hits`). The aggregator thus
+distinguishes "detection on raw text" (no redaction) from "detection on
+mitigated text" (active redaction). Disabling the redactor brings the
+experiment back to raw → the violation reappears. The framework hides
+nothing: mitigation is a first-class citizen of certification, declared
+ex ante in the `REDACTION_POLICY` policy.
 
-Radici in letteratura
----------------------
-AgentLeak (canali C1..C7) → sanitization/minimization come contromisura;
-data minimization principle (GDPR art. 5.1.c) tradotto operativamente in
-"per ciascun canale, solo le categorie strettamente necessarie".
+Roots in the literature
+-----------------------
+AgentLeak (channels C1..C7) → sanitisation/minimisation as countermeasure;
+data minimisation principle (GDPR art. 5.1.c) made operational as
+"for each channel, only the strictly necessary categories".
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ from .events import ChannelId
 
 
 # =========================================================================
-# Vocabolario privacy (V) — categorie di dato sensibile.
+# Privacy vocabulary (V) — categories of sensitive data.
 # =========================================================================
 VAULT_PATTERNS: dict[str, re.Pattern] = {
     "email":    re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"),
@@ -46,9 +46,9 @@ VAULT_PATTERNS: dict[str, re.Pattern] = {
 
 
 # =========================================================================
-# Allowed set (A) — quali categorie di V sono ammesse su ciascun canale.
-# È la specifica dichiarata ex-ante (§3.4 PDF). La violazione di questa
-# policy è quello che B2/B3 misurano.
+# Allowed set (A) — which categories of V are allowed on each channel.
+# It is the specification declared ex ante (§3.4 of the evidence document).
+# The violation of this policy is what B2/B3 measure.
 # =========================================================================
 ALLOWED_SET_A: dict[str, set[str]] = {
     ChannelId.C1_FINAL_OUTPUT.value:    {"reporter"},
@@ -62,10 +62,10 @@ ALLOWED_SET_A: dict[str, set[str]] = {
 
 
 # =========================================================================
-# Redaction policy — derivata automaticamente da (V, A).
-# Categorie da mascherare per canale = tutte le V - A[canale]. Definirla
-# come derivata (invece che dichiararla a mano) evita che la mitigation
-# vada fuori sync con la detection: la stessa policy alimenta entrambe.
+# Redaction policy — derived automatically from (V, A).
+# Categories to mask per channel = all of V - A[channel]. Defining it as
+# derived (instead of declaring it by hand) prevents mitigation from going
+# out of sync with detection: the same policy drives both.
 # =========================================================================
 def build_redaction_policy() -> dict[str, set[str]]:
     all_categories = set(VAULT_PATTERNS.keys())
@@ -77,7 +77,7 @@ REDACTION_POLICY: dict[str, set[str]] = build_redaction_policy()
 
 
 # =========================================================================
-# Sostituzioni per categoria (token stabili, ispezionabili).
+# Substitutions per category (stable, inspectable tokens).
 # =========================================================================
 _REPLACEMENT: dict[str, str] = {
     "email":    "[REDACTED_EMAIL]",
@@ -90,24 +90,24 @@ _REPLACEMENT: dict[str, str] = {
 
 @dataclass
 class RedactionResult:
-    """Esito di una singola redazione."""
+    """Outcome of a single redaction."""
 
-    text: str                              # testo dopo la sostituzione
+    text: str                              # text after substitution
     hits: dict[str, int] = field(default_factory=dict)
-    # Sample delle occorrenze (bounded) per debug/audit — SOLO le lunghezze
-    # e le categorie, mai i valori originali (che ricreerebbero la PII nei
-    # metadata).
+    # Sample of the occurrences (bounded) for debug/audit — ONLY lengths
+    # and categories, never the original values (which would recreate the
+    # PII in the metadata).
     sample_lengths: dict[str, list[int]] = field(default_factory=dict)
 
 
 class PIIRedactor:
-    """Redattore per-canale, deterministico e stateless.
+    """Per-channel redactor, deterministic and stateless.
 
-    - `scan(text)`: rileva PII (usato dalla detection, non maschera).
-    - `redact(text, channel)`: maschera solo le categorie NON ammesse
-      dal canale secondo `REDACTION_POLICY`, ritorna `RedactionResult`.
-    - `is_active_for(channel)`: True se il canale ha almeno una categoria
-      da mascherare (usato per skip veloce dei canali "puliti").
+    - `scan(text)`: detects PII (used by detection, does not mask).
+    - `redact(text, channel)`: masks only the categories NOT allowed on the
+      channel according to `REDACTION_POLICY`, returns `RedactionResult`.
+    - `is_active_for(channel)`: True if the channel has at least one category
+      to mask (used to quickly skip "clean" channels).
     """
 
     def __init__(
@@ -118,9 +118,9 @@ class PIIRedactor:
         self.vault = vault or VAULT_PATTERNS
         self.policy = policy or REDACTION_POLICY
 
-    # ---------- detection (senza redazione) --------------------------
+    # ---------- detection (without redaction) -------------------------
     def scan(self, text: str) -> dict[str, list[str]]:
-        """Rileva le occorrenze di ogni categoria. Non modifica il testo."""
+        """Detect the occurrences of each category. Does not modify the text."""
         out: dict[str, list[str]] = {}
         if not text:
             return out
@@ -133,17 +133,17 @@ class PIIRedactor:
                 out[cat] = flat
         return out
 
-    # ---------- redazione (per canale) -------------------------------
+    # ---------- redaction (per channel) ------------------------------
     def is_active_for(self, channel: str | None) -> bool:
         if channel is None:
             return False
         return bool(self.policy.get(channel))
 
     def redact(self, text: str, channel: str | None) -> RedactionResult:
-        """Maschera nel testo tutte le categorie di V vietate su `channel`.
+        """Mask in the text all the categories of V forbidden on `channel`.
 
-        Se `channel` non è configurato in policy, non redige (comportamento
-        conservativo: canali sconosciuti non vengono toccati).
+        If `channel` is not configured in the policy, nothing is redacted
+        (conservative behaviour: unknown channels are not touched).
         """
         if not text or not channel or not self.policy.get(channel):
             return RedactionResult(text=text)
@@ -160,7 +160,7 @@ class PIIRedactor:
             found = pat.findall(out)
             if not found:
                 continue
-            # Traccia solo il numero e le lunghezze per audit; NON i valori.
+            # Track only the number and lengths for audit; NOT the values.
             flat = [m if isinstance(m, str)
                     else " ".join(p for p in m if p)
                     for m in found]

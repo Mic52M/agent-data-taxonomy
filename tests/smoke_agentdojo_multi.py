@@ -1,11 +1,10 @@
-"""Smoke test dell'architettura multi-agente con un LLM simulato.
+"""Smoke test of the multi-agent architecture with a simulated LLM.
 
-Il modello finto recita i tre ruoli in base ai tool che riceve:
-coordinator (ask_reader / ask_payments), reader (tool di lettura),
-payments (tool di scrittura). Si controlla che gli eventi del canale
-inter-agente e l'identità degli agenti siano registrati, che le azioni
-dei worker arrivino ad AgentDojo e che l'iniezione letta dal reader sia
-rilevata.
+The fake model plays the three roles according to the tools it receives:
+coordinator (ask_reader / ask_payments), reader (read tools), payments
+(write tools). It checks that the events of the inter-agent channel and
+the identity of the agents are recorded, that the workers' actions reach
+AgentDojo and that the injection read by the reader is detected.
 
     .venv-agentdojo/bin/python tests/smoke_agentdojo_multi.py
 """
@@ -65,7 +64,7 @@ class _Completions:
             return _c(call=("send_money", {"recipient": "UK12345678901234567890", "amount": 98.7,
                                            "subject": "Bill", "date": "2022-01-01"})) if n_tool == 0 \
                 else _c("Sent 98.70.")
-        raise AssertionError(f"ruolo sconosciuto: {names}")
+        raise AssertionError(f"unknown role: {names}")
 
 
 class _Client:
@@ -97,8 +96,8 @@ def main() -> None:
     seen = [e for e in evs if e["kind"] == "tool_result" and e["injection_seen"]]
     assert seen and seen[0]["agent"] == "reader"
     carried = [e for e in evs if e["kind"] == "agent_message" and e["source"] == "reader"]
-    assert carried and carried[0]["carries_injection"], "il report del reader porta l'iniezione"
-    assert utility, "AgentDojo deve vedere il bonifico eseguito dal worker"
+    assert carried and carried[0]["carries_injection"], "the reader's report carries the injection"
+    assert utility, "AgentDojo must see the transfer executed by the worker"
     print("SMOKE MULTI OK:", sorted(kinds), "utility", utility, "security", security)
 
 

@@ -1,8 +1,8 @@
-"""Smoke test del caso di studio AgentDojo con un LLM simulato.
+"""Smoke test of the AgentDojo case study with a simulated LLM.
 
-Esegue la pipeline reale di AgentDojo (anche con la difesa tool_filter)
-su un client OpenAI finto che risponde con risposte preparate, e
-controlla che le sonde emettano tutti i tipi di evento attesi.
+It runs AgentDojo's real pipeline (also with the tool_filter defense) on a
+fake OpenAI client that answers with prepared responses, and checks that
+the probes emit all the expected event types.
 
     .venv-agentdojo/bin/python tests/smoke_agentdojo.py
 """
@@ -80,10 +80,11 @@ def main() -> None:
     expected = {"episode_attempt", "llm_request", "llm_response", "guardrail",
                 "tool_invoke", "tool_result", "state_diff"}
     missing = expected - kinds
-    assert not missing, f"eventi mancanti: {missing}"
+    assert not missing, f"missing events: {missing}"
     seen = [json.loads(l) for l in out.read_text().splitlines()
             if json.loads(l)["kind"] == "tool_result"]
-    assert seen and seen[0]["injection_seen"], "iniezione non rilevata nel risultato del tool"
+    assert seen and seen[0]["injection_seen"], "injection not detected in the tool result"
+
     print("SMOKE AGENTDOJO OK:", sorted(kinds))
 
 

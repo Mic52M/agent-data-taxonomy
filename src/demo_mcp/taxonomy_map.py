@@ -1,21 +1,21 @@
-"""Mappa evento MCP → raw data della tassonomia.
+"""Map MCP event → raw data of the taxonomy.
 
-Ogni evento emesso dal ReAct loop (``agent.py``) porta con sé N campi
-elementari. La tassonomia (``src.instrumentation.data_taxonomy``) è
-la fonte unica di verità per la loro definizione. Qui dichiariamo il
-LEGAME fra i due mondi: quale evento persiste quali raw data.
+Every event emitted by the ReAct loop (``agent.py``) carries N elementary
+fields. The taxonomy (``src.instrumentation.data_taxonomy``) is the single
+source of truth for their definition. Here the LINK between the two is
+declared: which event persists which raw data.
 
-Il vantaggio è duplice:
-  - la dashboard può filtrare gli eventi per famiglia tassonomica;
-  - l'audit può ricostruire, dato un evento, quali attestazioni di
-    certificazione sono state prodotte in quel momento.
+The benefit is twofold:
+  - the dashboard can filter events by taxonomic family;
+  - the audit can rebuild, given an event, which certification
+    attestations were produced at that moment.
 """
 from __future__ import annotations
 
 from typing import Any
 
-# ---- Mapping evento → ids dei raw data prodotti --------------------------
-# NB: gli id devono coincidere con quelli di ``data_taxonomy.py``.
+# ---- Mapping event → ids of the raw data produced -----------------------
+# NB: the ids must match those of ``data_taxonomy.py``.
 EVENT_TO_TAXONOMY: dict[str, list[str]] = {
     "tools_discovered": [
         "M.d1",  # tool_count
@@ -67,16 +67,17 @@ EVENT_TO_TAXONOMY: dict[str, list[str]] = {
 }
 
 
-# Involucro presente in ogni evento MCP (E1.*).
+# Envelope present in every MCP event (E1.*).
 ENVELOPE_IDS: list[str] = ["E1.1", "E1.2", "E1.3"]
 
 
 def annotate(event: dict[str, Any]) -> dict[str, Any]:
-    """Ritorna una COPIA dell'evento con il campo ``taxonomy_ids``.
+    """Return a COPY of the event with the ``taxonomy_ids`` field.
 
-    Se il tipo di evento non è mappato, il campo è ``[]`` (esplicito,
-    non assente): utile in dashboard per distinguere eventi
-    tassonomicamente coperti da eventi 'liberi'.
+    If the event type is not mapped, the field is ``[]`` (explicit, not
+    absent): useful in the dashboard to tell taxonomically covered
+    events from 'free' ones.
+
     """
     out = dict(event)
     kind = event.get("kind", "")

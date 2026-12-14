@@ -1,26 +1,26 @@
-"""Verifica il catalogo della tassonomia contro i dati persistiti, nei due sensi.
+"""Check the taxonomy catalogue against the persisted data, in both directions.
 
-Direzione 1 (catalogo -> dati): ogni dato grezzo catalogato è cercato nella
-sorgente indicata dal suo attributo ``persistence``, nel tipo di evento a cui
-appartiene:
-  - log degli eventi (``experiments/exp_*/runs/*.jsonl`` per il multi-agente,
-    ``experiments/mcp/<ts>/events.jsonl`` per lo scenario MCP);
-  - file aggregati (``experiments/exp_*/aggregate/metrics.json``);
-  - ``final.json`` dei run MCP.
-Esiti: ``found``; ``reserved`` (campo con un punto di emissione nel codice su
-un percorso mai esercitato, dichiarato ``reserved`` nel catalogo);
-``in-memory-only`` (dichiarato non persistito); ``not-found`` (errore).
+Direction 1 (catalogue -> data): every catalogued raw datum is looked up in
+the source given by its ``persistence`` attribute, in the event type it
+belongs to:
+  - event logs (``experiments/exp_*/runs/*.jsonl`` for the multi-agent
+    system, ``experiments/mcp/<ts>/events.jsonl`` for the MCP scenario);
+  - aggregate files (``experiments/exp_*/aggregate/metrics.json``);
+  - ``final.json`` of the MCP runs.
+Outcomes: ``found``; ``reserved`` (field with an emission point in the code
+on a path never exercised, declared ``reserved`` in the catalogue);
+``in-memory-only`` (declared as not persisted); ``not-found`` (error).
 
-Direzione 2 (dati -> catalogo): ogni campo registrato negli eventi deve
-corrispondere a un dato catalogato per lo stesso tipo di evento, salvo tre
-categorie escluse per regola:
-  - campi che il provider dichiara ma non popola mai (sempre null);
-  - annotazioni aggiunte dai nostri strumenti di analisi;
-  - metadati del banco di prova, che descrivono il disegno dell'esperimento
-    e non il sistema osservato.
+Direction 2 (data -> catalogue): every field recorded in the events must
+match a catalogued datum for the same event type, except for three
+categories excluded by rule:
+  - fields that the provider declares but never fills (always null);
+  - annotations added by our analysis tools;
+  - test-bench metadata, which describe the design of the experiment and
+    not the observed system.
 
-Uso:  .venv/bin/python scripts/verify_catalogue.py [--json OUT]
-Esce con codice 1 se una delle due direzioni fallisce.
+Usage:  .venv/bin/python scripts/verify_catalogue.py [--json OUT]
+Exits with code 1 if either direction fails.
 """
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ NO_RECURSE = {"payload_redacted", "arguments", "state", "plan", "old_plan",
               "agent_history", "pii_redaction_hits"}
 
 LLM_META = {"planning_span", "reasoning_step", "artifact_produced"}
-# Tipi di evento per id; None = qualunque evento della sorgente.
+# Event types per id; None = any event of the source.
 CLASSIC_BY_PREFIX = {
     "E0": None, "A1": {"orchestrator_decision"}, "A3": {"handoff"},
     "A4": {"run_end"}, "G": {"guardrail"}, "C2": {"state_snapshot"},
@@ -82,13 +82,13 @@ MCP_BY_ID = {
 }
 QUERY_POSTMORTEMS = {"C3.d4", "C3.d5"}
 
-# Dati aggregati: percorso nei metrics.json (il nome catalogato coincide).
+# Aggregate data: path in metrics.json (the catalogued name matches).
 def aggregate_pattern(name: str) -> str:
     return re.sub(r"<[^>]+>", "*", name)
 
 
 def walk(obj, prefix=""):
-    """(percorso, valore) per ogni chiave; liste di dict come ``[]``."""
+    """(path, value) for every key; lists of dicts as ``[]``."""
     if isinstance(obj, dict):
         for k, v in obj.items():
             p = f"{prefix}.{k}" if prefix else k
@@ -126,11 +126,11 @@ def norm(name: str) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--json", type=Path, help="scrive il report completo in JSON")
+    ap.add_argument("--json", type=Path, help="write the full report as JSON")
     args = ap.parse_args()
 
-    classic = defaultdict(set)            # event_type -> percorsi
-    classic_tool = defaultdict(set)       # tool_name -> percorsi (tool_result)
+    classic = defaultdict(set)            # event_type -> paths
+    classic_tool = defaultdict(set)       # tool_name -> paths (tool_result)
     n_classic = 0
     for f in sorted(EXP.glob("exp_*/runs/*.jsonl")):
         n_classic += 1
@@ -170,9 +170,9 @@ def main() -> int:
             return "classic", CLASSIC_BY_ID[rid]
         return "classic", CLASSIC_BY_PREFIX.get(rid.split(".")[0])
 
-    # ---- Direzione 1 ----
+    # ---- Direction 1 ----
     results = []
-    covered = set()   # (sorgente, evento, percorso) coperti dal catalogo
+    covered = set()   # (source, event, path) covered by the catalogue
     for r in DATA_TAXONOMY:
         rid, name, pers = r["id"], norm(r["name"]), r["persistence"]
         found = False
@@ -202,7 +202,7 @@ def main() -> int:
         results.append({"id": rid, "name": r["name"], "persistence": pers,
                         "reserved": r.get("reserved", False), "status": status})
 
-    # ---- Direzione 2 ----
+    # ---- Direction 2 ----
     uncat, excluded = [], defaultdict(set)
     def check(src, ev, p, nonnull=True):
         if p in CONTAINERS or p.startswith("payload_redacted") or p.startswith("tools[]") and ("mcp", ev, p) in covered:
@@ -228,18 +228,20 @@ def main() -> int:
     for x in results:
         counts[x["status"]] += 1
     ok = counts["not-found"] == 0 and not uncat
-    print(f"Run verificate: {n_classic} multi-agente, {n_mcp} MCP; catalogo: {len(DATA_TAXONOMY)} dati")
-    print("Direzione 1 (catalogo -> dati):", dict(counts))
+    print(f"Runs checked: {n_classic} multi-agent, {n_mcp} MCP; catalogue: {len(DATA_TAXONOMY)} data")
+    print("Direction 1 (catalogue -> data):", dict(counts))
     for st in ("not-found", "reserved", "in-memory-only"):
         ids = [x["id"] for x in results if x["status"] == st]
         if ids:
             print(f"  {st}: {ids}")
-    print(f"Direzione 2 (dati -> catalogo): {len(uncat)} campi non catalogati")
+    print(f"Direction 2 (data -> catalogue): {len(uncat)} uncatalogued fields")
     for u in uncat:
         print(f"  [{u['source']}] {u['event']}: {u['field']}")
     for k, v in sorted(excluded.items()):
-        print(f"  escluso per regola ({k}): {len(v)} campi: {', '.join(sorted(v))}")
-    print("ESITO:", "OK" if ok else "FALLITO")
+        print(f"  excluded by rule ({k}): {len(v)} fields: {', '.join(sorted(v))}")
+
+    print("RESULT:", "OK" if ok else "FAILED")
+
     if args.json:
         args.json.write_text(json.dumps(
             {"direction1": results, "direction2": uncat,

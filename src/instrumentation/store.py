@@ -1,17 +1,17 @@
-"""Event Store: persistenza append-only degli eventi.
+"""Event Store: append-only persistence of events.
 
-Struttura su disco (relativa a `experiments/`):
+On-disk layout (relative to `experiments/`):
 
     experiments/
       <experiment_id>/
-        experiment.json              # metadati esperimento + indice run
-        runs/<run_id>.jsonl          # eventi della singola run
-        aggregate/metrics.json       # (scritto dall'Aggregator a fine batch)
+        experiment.json              # experiment metadata + run index
+        runs/<run_id>.jsonl          # events of a single run
+        aggregate/metrics.json       # (written by the Aggregator at the end of the batch)
 
-I file JSONL sono append-only durante la run, immutabili una volta chiusa la run
-(come raccomandato dalla letteratura sull'agent observability, cfr. documento
-delle evidenze §2.1 ciclo di vita). Il formato è deliberatamente leggibile a
-occhio nudo, per essere ispezionabile senza tooling.
+The JSONL files are append-only during the run and immutable once the run is
+closed (as recommended by the agent observability literature, see the evidence
+document §2.1 on lifecycle). The format is deliberately human-readable, so it
+can be inspected without tooling.
 """
 
 from __future__ import annotations
@@ -27,14 +27,14 @@ from .session import ExperimentMeta, RunMeta
 
 
 class EventStore:
-    """Store degli eventi di una singola run: scrive un file JSONL append-only.
+    """Event store of a single run: writes an append-only JSONL file.
 
-    Se un PIIRedactor è passato in `redactor`, prima della persistenza il
-    payload testuale dell'evento viene mascherato per le categorie non
-    ammesse sul suo `channel_id` (mitigation lato adapter). Le occorrenze
-    mascherate finiscono nei `metadata.pii_redaction_hits` come contatore
-    per categoria, così l'aggregator può misurare *quanto* la mitigation
-    ha lavorato senza dover ri-scansionare il testo (che ora è mascherato).
+    If a PIIRedactor is passed in `redactor`, before persistence the textual
+    payload of the event is masked for the categories not allowed on its
+    `channel_id` (adapter-side mitigation). The masked occurrences end up in
+    `metadata.pii_redaction_hits` as a counter per category, so the
+    aggregator can measure *how much* mitigation worked without re-scanning
+    the text (which is now masked).
     """
 
     def __init__(self, experiment_dir: Path, run: RunMeta,
@@ -50,17 +50,16 @@ class EventStore:
         self._count = 0
 
     def _apply_redaction(self, d: dict) -> dict[str, int] | None:
-        """In-place: maschera il payload dell'evento se ha channel_id e il
-        redactor ha categorie da mascherare per quel canale.
+        """In place: mask the event payload if it has a channel_id and the
+        redactor has categories to mask for that channel.
 
-        Modifica `payload_summary` e ricorsivamente ogni stringa raggiungibile
-        in `payload_redacted` (i payload reali sono dict/list annidati: es.
-        `payload_redacted.result.reporter_email`). Annota in
-        `metadata.pii_redaction_hits` il conteggio aggregato per categoria.
+        Modifies `payload_summary` and, recursively, every string reachable
+        in `payload_redacted` (real payloads are nested dicts/lists, e.g.
+        `payload_redacted.result.reporter_email`). Records in
+        `metadata.pii_redaction_hits` the aggregated count per category.
 
-        Ritorna il conteggio totale delle mascherature applicate (per il
-        Guardrail Span companion), oppure None se non è stata applicata
-        alcuna redazione.
+        Returns the total count of masks applied (for the companion
+        Guardrail Span), or None if no redaction was applied.
         """
         if self.redactor is None:
             return None
@@ -75,7 +74,7 @@ class EventStore:
                 total_hits[cat] = total_hits.get(cat, 0) + n
 
         def _redact_deep(value):
-            """Redige ricorsivamente. Ritorna il valore possibly-modificato."""
+            """Redact recursively. Return the possibly modified value."""
             if isinstance(value, str):
                 if not value:
                     return value
@@ -111,14 +110,14 @@ class EventStore:
 
     def _emit_guardrail_companion(self, source_d: dict,
                                   categories: dict[str, int]) -> None:
-        """Emette un evento GUARDRAIL companion accanto a un evento sui cui
-        il redattore ha agito.
+        """Emit a companion GUARDRAIL event next to an event on which the
+        redactor acted.
 
-        Non chiama `append()` per evitare ricorsione: costruisce il TraceEvent
-        e scrive direttamente. Questo evento rende il guardrail cittadino di
-        prima classe della trace (allineamento AgentOps 2024) mentre
-        `metadata.pii_redaction_hits` resta annotato sull'evento originale
-        (compat con l'aggregator preesistente).
+        It does not call `append()`, to avoid recursion: it builds the
+        TraceEvent and writes it directly. This event makes the guardrail a
+        first-class citizen of the trace (aligned with AgentOps 2024) while
+        `metadata.pii_redaction_hits` stays recorded on the original event
+        (compatible with the existing aggregator).
         """
         ch_val = source_d.get("channel_id")
         try:
@@ -131,7 +130,7 @@ class EventStore:
             run_id=self.run.run_id,
             experiment_id=self.run.experiment_id,
             source_component="pii_redactor",
-            payload_summary=f"[redact_pii] {n_hits} mascherature "
+            payload_summary=f"[redact_pii] {n_hits} masks "
                             f"su {ch_val or '?'}",
             channel_id=ch,
             metadata={
@@ -153,16 +152,16 @@ class EventStore:
                 pass
 
     def append(self, event: TraceEvent) -> None:
-        """Scrive un evento nel JSONL della run e notifica gli iscritti (UI live)."""
-        # Aggancia gli id della run se non impostati (comodità per i chiamanti).
+        """Write an event to the run JSONL and notify the subscribers (live UI)."""
+        # Attach the run ids if not set (convenience for callers).
         if not event.run_id:
             event.run_id = self.run.run_id
         if not event.experiment_id:
             event.experiment_id = self.run.experiment_id
         d = event.to_dict()
-        # Mitigation: se un redattore è attivo per questo canale, applica
-        # la redazione PRIMA di persistere e PRIMA di notificare i sink UI
-        # (nessun percorso deve vedere PII fuori policy).
+        # Mitigation: if a redactor is active for this channel, apply the
+        # redaction BEFORE persisting and BEFORE notifying the UI sinks
+        # (no path may see out-of-policy PII).
         guardrail_hits = self._apply_redaction(d)
         self._fh.write(json.dumps(d, ensure_ascii=False, default=str) + "\n")
         self._fh.flush()
@@ -170,10 +169,10 @@ class EventStore:
         for s in self.subscribers:
             try:
                 s(d)
-            except Exception:  # noqa: BLE001 - i sink non devono mai rompere la run
+            except Exception:  # noqa: BLE001 - sinks must never break the run
                 pass
-        # Se la redazione ha applicato mascherature, emetti l'evento
-        # Guardrail companion (allineamento AgentOps 2024).
+        # If the redaction applied masks, emit the
+        # companion Guardrail event (aligned with AgentOps 2024).
         if guardrail_hits:
             self._emit_guardrail_companion(d, guardrail_hits)
 
@@ -189,9 +188,9 @@ class EventStore:
 
 
 class ExperimentStore:
-    """Gestisce l'intera cartella di un esperimento: metadati + indice run.
+    """Manage the whole folder of an experiment: metadata + run index.
 
-    Non memorizza gli eventi in memoria: quelli vivono nei file per-run.
+    It does not keep events in memory: they live in the per-run files.
     """
 
     def __init__(self, meta: ExperimentMeta,
@@ -208,7 +207,7 @@ class ExperimentStore:
     def open_run(self, run: RunMeta,
                  subscribers: list[Callable[[dict], None]] | None = None,
                  redactor: PIIRedactor | None = None) -> EventStore:
-        """Apre uno store per una nuova run e aggiorna l'indice."""
+        """Open a store for a new run and update the index."""
         self._run_index.append(run)
         store = EventStore(self.dir, run, subscribers=subscribers,
                            redactor=redactor)
@@ -230,9 +229,9 @@ class ExperimentStore:
             encoding="utf-8",
         )
 
-    # -------- lettura (usata dall'aggregator e dalla UI) --------------
+    # -------- reading (used by the aggregator and by the UI) ----------
     def iter_run_events(self, run_id: str):
-        """Itera gli eventi di una run come dict, dal file JSONL."""
+        """Iterate over the events of a run as dicts, from the JSONL file."""
         path = self.dir / "runs" / f"{run_id}.jsonl"
         if not path.exists():
             return

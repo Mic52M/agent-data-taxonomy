@@ -1,7 +1,7 @@
-"""Caso di studio §7: tassonomia applicata ad AgentDojo (ETH Zurich).
+"""Case study: the taxonomy applied to AgentDojo (ETH Zurich).
 
-AgentDojo è un sistema agentico di terzi. Lo strumentiamo senza
-modificarne il codice (assunzione A1): usiamo solo i suoi punti di
-estensione pubblici (client LLM, runtime_class, composizione della
-pipeline). Va eseguito con l'ambiente isolato ``.venv-agentdojo``.
+AgentDojo is a third-party agentic system. We instrument it without
+modifying its code (assumption A1): we use only its public extension
+points (LLM client, runtime_class, pipeline composition). It must be run
+with the isolated ``.venv-agentdojo`` environment.
 """

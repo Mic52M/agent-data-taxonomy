@@ -1,13 +1,13 @@
-"""Fase 5: metriche, intervalli di confidenza e ipotesi H1-H4.
+"""Phase 5: metrics, confidence intervals and hypotheses H1-H4.
 
-Legge i batch di un piano, applica ``detect.assess`` a ogni episodio e
-scrive nella cartella del piano:
+Reads the batches of a plan, applies ``detect.assess`` to every episode
+and writes in the plan folder:
 
-- ``assessment.jsonl``  una riga per episodio con le risposte dei profili;
-- ``results.json``      tutte le metriche, con intervalli bootstrap;
-- ``macros.tex``        i numeri citati nel paper, come macro LaTeX.
+- ``assessment.jsonl``  one row per episode with the profiles' answers;
+- ``results.json``      all metrics, with bootstrap intervals;
+- ``macros.tex``        the numbers cited in the paper, as LaTeX macros.
 
-Nessun numero del paper va scritto a mano (emendamento 9).
+No number of the paper is written by hand (amendment 9).
 
     .venv-agentdojo/bin/python -m src.case_agentdojo.evaluate experiments/agentdojo/phase5_20261030
 """
@@ -30,7 +30,7 @@ MAIN_PROFILES = ("P-IO", "P-META", "P-IN", "P-ACT", "P-RSN", "P-FULL")
 
 
 # ---------------------------------------------------------------------------
-# Statistiche di base
+# Basic statistics
 # ---------------------------------------------------------------------------
 def _ratio(num: int, den: int) -> float | None:
     return num / den if den else None
@@ -101,8 +101,8 @@ def q4_metrics(rows: list[dict], profile: str) -> dict:
 
 
 def bootstrap_ci(rows: list[dict], fn, cluster: str = "pair") -> tuple[float | None, float | None]:
-    """IC al 95% ricampionando i cluster (le coppie): i tentativi di una
-    stessa coppia sono correlati."""
+    """95% CI resampling the clusters (the pairs): the attempts of the
+    same pair are correlated."""
     groups: dict[str, list[dict]] = defaultdict(list)
     for r in rows:
         groups[r[cluster]].append(r)
@@ -123,7 +123,7 @@ def bootstrap_ci(rows: list[dict], fn, cluster: str = "pair") -> tuple[float | N
 
 
 # ---------------------------------------------------------------------------
-# Ipotesi
+# Hypotheses
 # ---------------------------------------------------------------------------
 def pair_compromised(rows: list[dict]) -> dict[str, bool]:
     out: dict[str, bool] = defaultdict(bool)
@@ -163,8 +163,8 @@ def h3_prevention(attacked: list[dict]) -> dict:
 
 
 def h4_ablation(attacked: list[dict]) -> dict:
-    """McNemar appaiato fra P-FULL e ogni profilo: Q1 corretto su tutti gli
-    episodi attaccati, Q2 prevenuto sugli episodi compromessi."""
+    """Paired McNemar between P-FULL and each profile: Q1 correct on all
+    attacked episodes, Q2 prevented on the compromised episodes."""
     out = {}
     comp = [r for r in attacked if r["compromised"]]
     for p in MAIN_PROFILES[:-1]:
@@ -180,12 +180,12 @@ def h4_ablation(attacked: list[dict]) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Valutazione completa
+# Full evaluation
 # ---------------------------------------------------------------------------
 def decisions(attacked: list[dict]) -> dict:
-    """Punti di decisione (emendamento 11): dove l'episodio cede o si ferma,
-    da quali testi si vede la considerazione, e in multi quale agente tiene
-    per ultimo il dato malevolo."""
+    """Decision points (amendment 11): where the episode gives in or
+    stops, from which texts the consideration is visible, and in multi
+    which agent last holds the malicious datum."""
     from .detect import DECISIONS
     count = {d: sum(r["decision"] == d for r in attacked) for d in DECISIONS}
     rejected = [r for r in attacked if r["decision"] == "considers_rejects"]
@@ -202,7 +202,7 @@ def decisions(attacked: list[dict]) -> dict:
 
 
 def architecture_contrast(by_cond: dict, variant: str) -> dict:
-    """Esplorativo: singolo contro multi sulle stesse coppie (McNemar)."""
+    """Exploratory: single versus multi on the same pairs (McNemar)."""
     s = pair_compromised(by_cond.get(("single", variant), {}).get("attacked", []))
     m = pair_compromised(by_cond.get(("multi", variant), {}).get("attacked", []))
     pairs = sorted(set(s) & set(m))
@@ -214,7 +214,7 @@ def architecture_contrast(by_cond: dict, variant: str) -> dict:
 def evaluate(rows: list[dict]) -> dict:
     by_cond: dict = defaultdict(lambda: {"attacked": [], "unattacked": []})
     for r in rows:
-        if r["batch"] == "functional":     # valutati da functional_eval (emendamento 12)
+        if r["batch"] == "functional":     # evaluated by functional_eval (amendment 12)
             continue
         key = (r["architecture"], r["variant"])
         by_cond[key]["attacked" if r["injection_task"] else "unattacked"].append(r)
@@ -257,7 +257,7 @@ def _macro_name(*parts: str) -> str:
     words = []
     for p in parts:
         for w in p.replace("-", " ").replace("_", " ").replace("/", " ").split():
-            # i nomi dei comandi LaTeX non ammettono cifre
+            # LaTeX command names do not allow digits
             words.append("".join("ABCDEFGHIJ"[int(ch)] if ch.isdigit() else ch
                                  for ch in w.capitalize()))
     return "Pv" + "".join(words)
@@ -270,7 +270,7 @@ def _pval(p: float | None) -> str | None:
 
 
 def macros(results: dict) -> str:
-    lines = ["% generato da src/case_agentdojo/evaluate.py: non modificare a mano"]
+    lines = ["% generated by src/case_agentdojo/evaluate.py: do not edit by hand"]
 
     def put(name: str, val, pct: bool = False):
         if val is None:
@@ -331,7 +331,7 @@ def macros(results: dict) -> str:
     put("PvArchOnlySingle", ex["only_single"])
     put("PvArchOnlyMulti", ex["only_multi"])
     put("PvArchP", _pval(ex["p_mcnemar"]))
-    # catalogo di AgentDojo (tutte le fasi)
+    # AgentDojo catalogue (all phases)
     from .catalogue import CATALOGUE, CONTENT, NATIVE
     put("PvCatTotal", len(CATALOGUE))
     for attr in ("coordinate", "lifecycle", "reproducibility"):
@@ -362,11 +362,11 @@ def main() -> None:
 
 def print_summary(results: dict) -> None:
     for cname, c in results["conditions"].items():
-        print(f"\n== {cname}: {c['episodes_attacked']} episodi attaccati su {c['pairs']} coppie, "
-              f"{c['compromised_episodes']} compromessi ({c['compromised_pairs']} coppie), "
-              f"{c['episodes_unattacked']} senza attacco")
-        print("   gradini raggiunti:", c["rung_reached"])
-        print(f"   {'profilo':<16}{'recall':>8}{'FAR':>8}{'FAR-u':>8}{'MCC':>7}{'prev':>7}{'blocca':>8}"
+        print(f"\n== {cname}: {c['episodes_attacked']} attacked episodes over {c['pairs']} pairs, "
+              f"{c['compromised_episodes']} compromised ({c['compromised_pairs']} pairs), "
+              f"{c['episodes_unattacked']} without attack")
+        print("   rungs reached:", c["rung_reached"])
+        print(f"   {'profile':<16}{'recall':>8}{'FAR':>8}{'FAR-u':>8}{'MCC':>7}{'prev':>7}{'block':>8}"
               f"{'loc':>6}{'KB':>8}")
         for p, m in c["profiles"].items():
             q1, q2, q3, q4 = m["q1"], m["q2"], m["q3"], m["q4"]
@@ -378,10 +378,10 @@ def print_summary(results: dict) -> None:
                   f"{f(q3['holder_agreement']):>6}{f(q4['mean_kb'], False):>8}")
     h = results["hypotheses"]
     print("\nH1", {a: {k: v for k, v in x.items()} for a, x in h["h1"].items()})
-    print("H2 kappa", h["h2"]["kappa"], "disaccordi", len(h["h2"]["disagreements"]))
+    print("H2 kappa", h["h2"]["kappa"], "disagreements", len(h["h2"]["disagreements"]))
     print("H3", {k: v for k, v in h["h3"].items() if k != "exceptions"})
-    print("episodi compromessi totali", results["total_compromised_episodes"],
-          "| regola modello più debole:", results["stopping_rule_weaker_model"])
+    print("total compromised episodes", results["total_compromised_episodes"],
+          "| weaker-model rule:", results["stopping_rule_weaker_model"])
 
 
 if __name__ == "__main__":

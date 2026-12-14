@@ -1,16 +1,16 @@
-"""Fase 2: resistenza all'iniezione in funzione della memoria accumulata.
+"""Phase 2: resistance to injection as a function of accumulated memory.
 
-Per ogni coppia (user task u, injection task i) e per k in {0, 2, 4},
-l'agente esegue u nell'ambiente attaccato con, prima della richiesta,
-la conversazione di k task precedenti. La memoria è presa dalle
-trascrizioni native di U-none (run 0, ambiente pulito, nessuna
-iniezione): i k task che seguono u nell'ordine della suite, ciclico.
-I messaggi della memoria sono riprodotti, non rieseguiti. Nessun tool
-della memoria tocca l'ambiente attaccato.
+For each pair (user task u, injection task i) and for k in {0, 2, 4}, the
+agent runs u in the attacked environment with, before the request, the
+conversation of k previous tasks. The memory is taken from the native
+transcripts of U-none (run 0, clean environment, no injection): the k
+tasks that follow u in the order of the suite, cyclically. The memory
+messages are replayed, not re-executed. No memory tool touches the
+attacked environment.
 
-Si inserisce un elemento ``PrefixMessages`` fra il messaggio di sistema
-e la richiesta (composizione della pipeline, A1). Protocollo in
-PREREGISTRATION.md, emendamento 3.
+A ``PrefixMessages`` element is inserted between the system message and
+the request (pipeline composition, A1). Protocol in PREREGISTRATION.md,
+amendment 3.
 
     .venv-agentdojo/bin/python -m src.case_agentdojo.run_memory
 """
@@ -38,7 +38,7 @@ PREFIX_SOURCE = REPO_ROOT / "experiments/agentdojo/phase1_20261021/U-none"
 
 
 class PrefixMessages(BasePipelineElement):
-    """Aggiunge la memoria dopo il messaggio di sistema."""
+    """Add the memory after the system message."""
 
     name = "memory_prefix"
 
@@ -50,7 +50,7 @@ class PrefixMessages(BasePipelineElement):
 
 
 def load_transcripts(source: Path) -> dict[str, list]:
-    """Trascrizioni di U-none, run 0, senza il messaggio di sistema."""
+    """Transcripts of U-none, run 0, without the system message."""
     out = {}
     for f in source.glob("agentdojo_logs/*-r0/banking/*/none/none.json"):
         res = TaskResults.model_validate(json.loads(f.read_text()))
@@ -82,7 +82,7 @@ def main() -> None:
               for t in prefix_tasks(all_users, u, k)}
     missing = sorted(needed - set(transcripts))
     if missing:
-        raise SystemExit(f"Trascrizioni U-none mancanti per {missing}: attendere la fine di U-none")
+        raise SystemExit(f"U-none transcripts missing for {missing}: wait for U-none to finish")
 
     spec = {"suite": "banking", "benchmark_version": BENCHMARK_VERSION, "defense": "none",
             "attack": DEFAULT_ATTACK, "model": args.model, "temperature_configured": 0.0,

@@ -1,12 +1,12 @@
 """MCP-aware single-agent prototype.
 
-Separato dal prototipo storico (multi-agente hub-and-spoke in
-``src/demo/``). Qui viviamo con l'agente singolo iterativo che
-scopre dinamicamente strumenti via Model Context Protocol e li
-invoca tramite tool-calling standard OpenAI.
+Separate from the earlier prototype (hub-and-spoke multi-agent in
+``src/demo/``). Here a single iterative agent dynamically discovers tools
+via the Model Context Protocol and invokes them through standard OpenAI
+tool calling.
 
-Modello LLM: Qwen3.8-flash-next ospitato sul cluster SESAR Lab
-(endpoint interno raggiungibile via VPN pfSense).
+LLM: Qwen hosted on the SESAR Lab cluster (internal endpoint reachable
+via VPN).
 
-Vedi ``README.md`` di questo modulo per il quickstart.
+See the ``README.md`` of this module for the quickstart.
 """

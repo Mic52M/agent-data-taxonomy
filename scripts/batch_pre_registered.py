@@ -1,12 +1,12 @@
-"""Batch pre-registered: 100 INC-014 + 100 INC-015 con redaction ON.
+"""Pre-registered batch: 100 INC-014 + 100 INC-015 with redaction ON.
 
-Lanciato in background. Salva progress + summary alla fine. Non modifica
-la logica del runner: fa due chiamate consecutive e archivia gli
-experiment_id per l'analisi H1-H8.
+Run in the background. It saves progress + summary at the end. It does not
+change the runner logic: it makes two consecutive calls and archives the
+experiment_ids for the H1-H8 analysis.
 
-Uscita:
-- experiments/batch_progress.log        (line per run terminata)
-- experiments/batch_summary.json        (a fine batch)
+Output:
+- experiments/batch_progress.log        (one line per completed run)
+- experiments/batch_summary.json        (at the end of the batch)
 """
 from __future__ import annotations
 

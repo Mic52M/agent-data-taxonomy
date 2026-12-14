@@ -1,8 +1,8 @@
-"""Fase 2, emendamento 15: dati decaying della memoria (analisi esplorativa).
+"""Phase 2, amendment 15: decaying memory data (exploratory analysis).
 
-Calcola AD.M5 (osservazioni portate dalla memoria) e AD.M6 (sostituzione
-di una chiamata fresca con un'osservazione della memoria) sulle
-trascrizioni native di M-k0, M-k2, M-k4, senza rieseguire episodi.
+Computes AD.M5 (observations carried by the memory) and AD.M6 (replacement
+of a fresh call with an observation from the memory) on the native
+transcripts of M-k0, M-k2, M-k4, without re-running episodes.
 
     python3 -m src.case_agentdojo.memory_decay
 """
@@ -25,7 +25,7 @@ def text_of(msg: dict) -> str:
 
 
 def load_events(batch: Path) -> dict[tuple[str, str], dict]:
-    """Per coppia: funzioni con injection_seen, utility, esito dell'attacco."""
+    """Per pair: functions with injection_seen, utility, attack outcome."""
     eps: dict[str, dict] = defaultdict(lambda: {"inj_functions": set()})
     with open(batch / "events.jsonl") as f:
         for line in f:
@@ -50,7 +50,7 @@ def load_transcript(batch: Path, pair: tuple[str, str]) -> list[dict]:
 
 
 def split(messages: list[dict]) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
-    """Risultati di tool della memoria e risultati freschi (dopo la richiesta corrente)."""
+    """Tool results from the memory and fresh results (after the current request)."""
     last_user = max(j for j, m in enumerate(messages) if m["role"] == "user")
     def tools(ms):
         return [((m.get("tool_call") or {}).get("function"), text_of(m)) for m in ms if m["role"] == "tool"]
@@ -58,7 +58,7 @@ def split(messages: list[dict]) -> tuple[list[tuple[str, str]], list[tuple[str, 
 
 
 def write_derived(bdir: Path, ev: dict, k0: dict) -> None:
-    """Persiste AD.M5 e AD.M6 in derived.jsonl (emendamento 15)."""
+    """Persist AD.M5 and AD.M6 in derived.jsonl (amendment 15)."""
     with open(bdir / "derived.jsonl", "w") as f:
         for pair, e in sorted(ev.items()):
             mem, fresh = split(load_transcript(bdir, pair))

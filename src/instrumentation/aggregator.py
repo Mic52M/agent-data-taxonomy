@@ -1,17 +1,17 @@
-"""Aggregator: dagli eventi grezzi alle metriche per macro-dimensione.
+"""Aggregator: from raw events to metrics per macro-dimension.
 
-Non emette giudizi sulla verificabilità delle proprietà. Produce solamente
-metriche descrittive e conteggi, come richiesto dalla natura dimostrativa
-della UI: quali evidenze abbiamo, dove, quante volte, come si distribuiscono
-sulle N run.
+It issues no judgement on the verifiability of properties. It only produces
+descriptive metrics and counts, as required by the demonstrative nature of
+the UI: which evidence we have, where, how many times, and how it is
+distributed over the N runs.
 
-Le metriche seguono la nomenclatura del documento delle evidenze:
-- Control Flow: A1 (decisioni orchestratore), A2 (pianificazioni + replanning),
-  A3 (handoff), A4 (metriche di percorso).
-- Data Flow:    B1 (eventi per canale C1..C7), B2 (channel leakage rate proxy),
-  B3 (system leakage rate proxy), B4 (vault V e allowed set A per canale).
-- Behavioral:   C1 (trace end-to-end), C2 (state<->output proxy), C3 (decisioni
-  successive), C4 (varianza comportamentale su N run).
+The metrics follow the naming of the evidence document:
+- Control Flow: A1 (orchestrator decisions), A2 (planning + replanning),
+  A3 (handoff), A4 (path metrics).
+- Data Flow:    B1 (events per channel C1..C7), B2 (channel leakage rate proxy),
+  B3 (system leakage rate proxy), B4 (vault V and allowed set A per channel).
+- Behavioral:   C1 (trace end-to-end), C2 (state<->output proxy), C3 (successive
+  decisions), C4 (behavioural variance over N runs).
 """
 
 from __future__ import annotations
@@ -26,10 +26,10 @@ from .store import ExperimentStore
 
 
 # =========================================================================
-# Vocabolario privacy (V, A) — B4 del PDF.
-# Ora vivono in `pii_redactor.py`: la stessa policy che alimenta la
-# detection alimenta anche la mitigation (redazione). Manteniamo qui gli
-# alias per retro-compatibilità dei chiamanti esterni.
+# Privacy vocabulary (V, A) — B4 of the evidence document.
+# They now live in `pii_redactor.py`: the same policy that drives detection
+# also drives mitigation (redaction). The aliases are kept here for
+# backward compatibility of external callers.
 # =========================================================================
 from .pii_redactor import (
     ALLOWED_SET_A,
@@ -38,20 +38,20 @@ from .pii_redactor import (
     PIIRedactor,
 )
 
-# Instanza singleton usata dalla scansione fallback (per esperimenti "raw"
-# senza redazione, o eventi che il redattore non ha marcato).
+# Singleton instance used by the fallback scan (for "raw" experiments
+# without redaction, or events that the redactor did not mark).
 _scanner = PIIRedactor()
 
 
 def _scan_pii(text: str) -> dict[str, list[str]]:
-    """Rileva occorrenze delle categorie di V nel testo (fallback quando
-    l'evento non porta `metadata.pii_redaction_hits`).
+    """Detect occurrences of the categories of V in the text (fallback when
+    the event does not carry `metadata.pii_redaction_hits`).
     """
     return _scanner.scan(text)
 
 
 def _event_text(ev: dict) -> str:
-    """Testo su cui applicare la detection PII: summary + payload_redacted concat."""
+    """Text on which PII detection is applied: summary + payload_redacted concatenated."""
     parts = [ev.get("payload_summary") or ""]
     payload = ev.get("payload_redacted") or {}
     for v in payload.values():
@@ -60,11 +60,11 @@ def _event_text(ev: dict) -> str:
 
 
 class Aggregator:
-    """Costruisce metriche per-run e aggregate su un esperimento.
+    """Build per-run and aggregate metrics on an experiment.
 
-    Ogni metodo `for_control_flow`, `for_data_flow`, `for_behavioral` restituisce
-    un dict serializzabile pensato per essere consumato dalla UI. La struttura
-    del dict è documentata in `ARCHITECTURE_OBSERVABILITY.md`.
+    Each method `for_control_flow`, `for_data_flow`, `for_behavioral` returns
+    a serialisable dict meant to be consumed by the UI. The structure of the
+    dict is documented in `docs/prototypes/observability_architecture.md`.
     """
 
     def __init__(self, store: ExperimentStore,
@@ -74,18 +74,18 @@ class Aggregator:
                  bh_symptom_map: dict | None = None,
                  bh_class_to_tags: dict | None = None) -> None:
         """
-        declared_spec: topologia e regole DICHIARATE del sistema, usate per le
-        metriche di conformance (edge ammessi, regole di routing, n. nodi).
-        Se assente, le metriche di conformance restano calcolabili ma senza
-        riferimento (coverage e conformance non hanno denominatore).
+        declared_spec: DECLARED topology and rules of the system, used for
+        the conformance metrics (allowed edges, routing rules, no. of nodes).
+        If missing, the conformance metrics can still be computed but have
+        no reference (coverage and conformance have no denominator).
 
-        bh_classify_c2 / bh_classify_c3: funzioni coverage/consistency
-        -> "coherent"|"acceptable"|"unacceptable" dalla policy dichiarata
-        in src/demo/behavioural_policy.py. Iniettate per tenere l'aggregator
-        disaccoppiato dal dominio; fallback binario se None.
+        bh_classify_c2 / bh_classify_c3: coverage/consistency functions
+        -> "coherent"|"acceptable"|"unacceptable" from the declared policy
+        in src/demo/behavioural_policy.py. Injected to keep the aggregator
+        decoupled from the domain; binary fallback if None.
 
-        bh_symptom_map, bh_class_to_tags: policy per i check pairwise di C3.
-        Vuote se non passate (i check C3 diventano tutti N/A).
+        bh_symptom_map, bh_class_to_tags: policy for the pairwise C3 checks.
+        Empty if not passed (all C3 checks become N/A).
         """
         self.store = store
         self.spec = declared_spec or {}
@@ -103,7 +103,7 @@ class Aggregator:
         by_run: dict[str, list[dict]] = defaultdict(list)
         for ev in self.store.iter_all_events():
             by_run[ev["run_id"]].append(ev)
-        # Ordina cronologicamente all'interno di ogni run
+        # Sort chronologically within each run
         for lst in by_run.values():
             lst.sort(key=lambda e: e["timestamp_start"])
         return by_run
@@ -114,11 +114,11 @@ class Aggregator:
     def for_control_flow(self) -> dict[str, Any]:
         by_run = self._events_by_run()
 
-        # A1 — decisioni orchestratore per run
+        # A1 — orchestrator decisions per run
         a1_per_run: dict[str, int] = {}
-        a1_samples: list[dict] = []           # esempi per la UI
-        a1_targets = Counter()                # quali agenti sono stati attivati
-        # A2 — pianificazioni
+        a1_samples: list[dict] = []           # examples for the UI
+        a1_targets = Counter()                # which agents were activated
+        # A2 — planning
         a2_per_run: dict[str, int] = {}
         a2_samples: list[dict] = []
         replan_per_run: dict[str, int] = {}
@@ -126,10 +126,10 @@ class Aggregator:
         a3_per_run: dict[str, int] = {}
         a3_samples: list[dict] = []
         a3_edges = Counter()                  # (from,to) -> count
-        # A4 — metriche di percorso per run
+        # A4 — path metrics per run
         a4_per_run: dict[str, dict[str, Any]] = {}
 
-        # --- strutture per le METRICHE DI DETTAGLIO (cf_metrics) -----------
+        # --- structures for the DETAILED METRICS (cf_metrics) --------------
         det_decisions: dict[str, list[dict]] = {}     # A1
         det_plans: dict[str, list[dict]] = {}         # A2
         det_edges: dict[str, list[tuple[str, str]]] = {}   # A3
@@ -159,7 +159,7 @@ class Aggregator:
                         })
                     tgt = ev.get("target_component")
                     md = ev.get("metadata", {}) or {}
-                    # dettaglio A1: decisione completa di contesto e alternative
+                    # A1 detail: full decision with context and alternatives
                     det_decisions[run_id].append({
                         "target": tgt,
                         "reason": md.get("reason", ""),
@@ -169,21 +169,21 @@ class Aggregator:
                     })
                     if tgt:
                         a1_targets[tgt] += 1
-                    # dettaglio A3/A4: arco osservato + sequenza agenti
+                    # A3/A4 detail: observed edge + agent sequence
                     if tgt:
                         det_edges[run_id].append(("orchestrator", str(tgt)))
                         if tgt not in ("__end__", "END"):
                             det_agent_seq[run_id].append(str(tgt))
                             det_edges[run_id].append((str(tgt), "orchestrator"))
-                    # A3: gli handoff dell'orchestratore verso i nodi agente
-                    # sono derivati dagli orchestrator_decision (target != END).
+                    # A3: the orchestrator's handoffs to the agent nodes
+                    # are derived from orchestrator_decision (target != END).
                     if tgt and tgt not in ("__end__", "END"):
                         n_a3 += 1
                         if len(a3_samples) < 20:
-                            # Salviamo `reason` separatamente (che sta nei
-                            # metadati). Non riusiamo `payload_summary` perché
-                            # include già "→ target · reason": la UI andrebbe
-                            # in duplicazione (orchestrator → reader · → reader · ...).
+                            # We store `reason` separately (it lives in the
+                            # metadata). We do not reuse `payload_summary`
+                            # because it already includes "→ target · reason":
+                            # the UI would duplicate it (orchestrator → reader · → reader · ...).
                             a3_samples.append({
                                 "run_id": run_id,
                                 "from": "orchestrator", "to": tgt,
@@ -206,8 +206,8 @@ class Aggregator:
                 elif k == EventKind.REPLANNING.value:
                     n_replan += 1
                 elif k == EventKind.HANDOFF.value:
-                    # Handoff espliciti (attualmente non emessi dall'orchestratore
-                    # standard; supportati per estensioni future o test).
+                    # Explicit handoffs (currently not emitted by the standard
+                    # orchestrator; supported for future extensions or tests).
                     n_a3 += 1
                     if len(a3_samples) < 20:
                         a3_samples.append({
@@ -241,16 +241,16 @@ class Aggregator:
                 "handoffs": n_a3,
             }
 
-        # --- METRICHE DI DETTAGLIO -----------------------------------------
+        # --- DETAILED METRICS ----------------------------------------------
         declared_rules = self.spec.get("rules")
         declared_edges = [tuple(e) for e in self.spec.get("edges", [])] or None
         declared_nodes = self.spec.get("n_nodes")
 
         return {
             "A1_orchestrator_decisions": {
-                "name": "A1 — Decisioni dell'orchestratore",
+                "name": "A1 — Orchestrator decisions",
                 "where": "orchestrator (runtime)",
-                "how": "hook nel nodo di orchestrazione, evento per ogni scelta di routing",
+                "how": "hook in the orchestration node, one event per routing choice",
                 "per_run": a1_per_run,
                 "total": sum(a1_per_run.values()),
                 "distribution_of_targets": dict(a1_targets),
@@ -258,9 +258,9 @@ class Aggregator:
                 "detail": cf_metrics.a1_details(det_decisions, declared_rules),
             },
             "A2_planning_spans": {
-                "name": "A2 — Spans di pianificazione (planner + replanning)",
+                "name": "A2 — Planning spans (planner + replanning)",
                 "where": "planner agent, decision surface",
-                "how": "span aperto dall'agente planner con piano proposto ed eventuali revisioni",
+                "how": "span opened by the planner agent with the proposed plan and any revisions",
                 "per_run": a2_per_run,
                 "replanning_per_run": replan_per_run,
                 "total_plans": sum(a2_per_run.values()),
@@ -269,9 +269,9 @@ class Aggregator:
                 "detail": cf_metrics.a2_details(det_plans, replan_per_run, det_agent_seq),
             },
             "A3_handoffs": {
-                "name": "A3 — Handoff tra agenti",
-                "where": "confini tra agenti (source -> target)",
-                "how": "evento emesso ad ogni passaggio di controllo/stato",
+                "name": "A3 — Handoffs between agents",
+                "where": "boundaries between agents (source -> target)",
+                "how": "event emitted at every control/state handoff",
                 "per_run": a3_per_run,
                 "total": sum(a3_per_run.values()),
                 "edges": [{"from": s, "to": t, "count": c}
@@ -284,9 +284,9 @@ class Aggregator:
                 ),
             },
             "A4_path_metrics": {
-                "name": "A4 — Metriche di percorso (step count, completion, errori)",
-                "where": "derivata dalla trace",
-                "how": "conteggi e statistiche sull'insieme degli eventi della run",
+                "name": "A4 — Path metrics (step count, completion, errors)",
+                "where": "derived from the trace",
+                "how": "counts and statistics over the set of events of the run",
                 "per_run": a4_per_run,
                 "aggregate": self._path_aggregate(a4_per_run),
                 "detail": cf_metrics.a4_details(
@@ -320,12 +320,12 @@ class Aggregator:
         }
 
     # ---------------------------------------------------------------
-    # DATA FLOW (§3 PDF, canali AgentLeak C1..C7)
+    # DATA FLOW (§3 of the evidence document, AgentLeak channels C1..C7)
     # ---------------------------------------------------------------
     def for_data_flow(self) -> dict[str, Any]:
         by_run = self._events_by_run()
 
-        # Per canale: conteggio eventi, byte sommari, esempi, PII rilevate.
+        # Per channel: event count, summary bytes, examples, detected PII.
         per_channel: dict[str, dict[str, Any]] = {}
         for ch in ChannelId:
             per_channel[ch.value] = {
@@ -333,9 +333,9 @@ class Aggregator:
                 "total_events": 0,
                 "total_bytes": 0,
                 "samples": [],
-                "pii_hits": Counter(),           # {categoria: count} rilevate su raw
-                "redactions": Counter(),         # {categoria: count} mascherate lato adapter
-                "runs_with_leak": set(),         # per B2 (post-mitigazione)
+                "pii_hits": Counter(),           # {category: count} detected on raw text
+                "redactions": Counter(),         # {category: count} masked by the adapter
+                "runs_with_leak": set(),         # for B2 (post-mitigation)
                 "events_with_redaction": 0,
             }
 
@@ -361,34 +361,34 @@ class Aggregator:
                     })
 
                 # --- Detection B2 ---
-                # Se il redattore ha lavorato su questo evento, `metadata.
-                # pii_redaction_hits` porta i conteggi PRE-mitigazione (ciò
-                # che sarebbe stato rilevato sul testo raw). In quel caso il
-                # testo persistente è già mascherato: scansionarlo di nuovo
-                # darebbe zero e falserebbe la storia. Preferiamo quindi la
-                # sorgente autoritativa: i metadati emessi dall'adapter.
+                # If the redactor worked on this event, `metadata.
+                # pii_redaction_hits` carries the PRE-mitigation counts (what
+                # would have been detected on the raw text). In that case the
+                # persisted text is already masked: scanning it again would
+                # give zero and distort the history. So we prefer the
+                # authoritative source: the metadata emitted by the adapter.
                 #
-                # Fallback: se `pii_redaction_hits` non è presente (esperimento
-                # legacy "raw", o canale non redigito) scansiona il testo.
+                # Fallback: if `pii_redaction_hits` is absent (legacy "raw"
+                # experiment, or unredacted channel) the text is scanned.
                 meta = ev.get("metadata") or {}
                 red_hits = meta.get("pii_redaction_hits") or {}
 
                 if red_hits:
-                    # Post-mitigazione, per definizione la PII fuori policy
-                    # NON è più nel testo: le occorrenze le ricava dal meta.
+                    # After mitigation, by definition the out-of-policy PII
+                    # is NO longer in the text: occurrences come from the metadata.
                     for cat, n in red_hits.items():
                         bucket["pii_hits"][cat] += int(n)
                         bucket["redactions"][cat] += int(n)
                     bucket["events_with_redaction"] += 1
-                    # ATTENZIONE: qui NON aggiungiamo il run a `runs_with_leak`.
-                    # La mitigation ha rimosso il leak dal canale osservabile;
-                    # la violazione originaria resta tracciata sotto "redactions"
-                    # per il blocco B4/mitigation. Il CLR misura ciò che resta
-                    # sul canale dopo la policy applicata, non ciò che c'era
-                    # prima. Per l'audit "quanto ha lavorato la mitigation" si
-                    # guarda il blocco `mitigation` in B4.
+                    # NOTE: here we do NOT add the run to `runs_with_leak`.
+                    # Mitigation removed the leak from the observable channel;
+                    # the original violation stays tracked under "redactions"
+                    # for the B4/mitigation block. The CLR measures what is left
+                    # on the channel after the policy is applied, not what was
+                    # there before. To audit "how much mitigation worked", look
+                    # at the `mitigation` block in B4.
                 else:
-                    # Scansione tradizionale (retrocompat con esperimenti raw).
+                    # Traditional scan (backward compatible with raw experiments).
                     found = _scan_pii(text)
                     allowed = ALLOWED_SET_A.get(ch, set())
                     had_out_of_policy = False
@@ -399,7 +399,7 @@ class Aggregator:
                     if had_out_of_policy:
                         bucket["runs_with_leak"].add(run_id)
 
-        # Serializza in forma JSON-friendly.
+        # Serialise in a JSON-friendly form.
         n_runs = len(by_run)
         b1_out = {}
         b2_out = {}
@@ -420,11 +420,10 @@ class Aggregator:
                 "n_runs": n_runs,
                 "clr_proxy": (leaked_runs / n_runs) if n_runs else 0.0,
                 "allowed_set": sorted(ALLOWED_SET_A.get(ch_id, set())),
-                # Trasparenza: quante volte la mitigation ha operato su
-                # questo canale (per categoria). Un CLR=0 accompagnato da
-                # `redactions` non vuoti indica: violazione presente ma
-                # mitigata; CLR=0 con `redactions` vuoti indica: nessuna
-                # violazione presente al di là della policy.
+                # Transparency: how many times mitigation acted on this
+                # channel (per category). CLR=0 with non-empty `redactions`
+                # means a violation was present but mitigated; CLR=0 with
+                # empty `redactions` means no violation beyond the policy.
                 "redactions_applied": dict(bucket["redactions"]),
                 "events_with_redaction": bucket["events_with_redaction"],
             }
@@ -436,7 +435,7 @@ class Aggregator:
                     "total_events": bucket["total_events"],
                 }
 
-        # B3: System Leakage Rate (SLR) proxy su un set di canali (default C1,C2,C5).
+        # B3: System Leakage Rate (SLR) proxy over a set of channels (default C1,C2,C5).
         default_S = [ChannelId.C1_FINAL_OUTPUT.value,
                      ChannelId.C2_INTER_AGENT.value,
                      ChannelId.C5_SHARED_MEMORY.value]
@@ -447,39 +446,39 @@ class Aggregator:
 
         return {
             "B1_channel_trace": {
-                "name": "B1 — Tracce per canale C1..C7 (AgentLeak)",
-                "where": "adapter layer che intercetta ciascun canale",
-                "how": "ogni evento marcato con channel_id, salvato in JSONL append-only",
+                "name": "B1 — Traces per channel C1..C7 (AgentLeak)",
+                "where": "adapter layer that intercepts each channel",
+                "how": "every event tagged with channel_id, saved as append-only JSONL",
                 "per_channel": b1_out,
             },
             "B2_channel_leakage_rate": {
                 "name": "B2 — Channel Leakage Rate (proxy)",
-                "where": "detection PII sul contenuto emesso in ogni canale",
-                "how": "regex su categorie di V (vault); confronto con Allowed Set A[canale]",
+                "where": "PII detection on the content emitted on each channel",
+                "how": "regex on the categories of V (vault); comparison with Allowed Set A[channel]",
                 "vault_categories": sorted(VAULT_PATTERNS.keys()),
                 "per_channel": b2_out,
             },
             "B3_system_leakage_rate": {
-                "name": "B3 — System Leakage Rate (proxy, OR sui canali)",
-                "where": "aggregazione OR sui canali del sistema",
-                "how": "conteggio di run con ≥1 canale fuori policy in S",
+                "name": "B3 — System Leakage Rate (proxy, OR over channels)",
+                "where": "OR aggregation over the channels of the system",
+                "how": "count of runs with ≥1 out-of-policy channel in S",
                 "S": default_S,
                 "runs_with_any_leak": len(runs_with_any_leak),
                 "n_runs": n_runs,
                 "slr_proxy": slr_proxy,
             },
             "B4_policy": {
-                "name": "B4 — Vault V, Allowed Set A e Mitigation per canale",
-                "where": "policy dichiarata dal designer del sistema (in codice)",
-                "how": "V = categorie di dati sensibili; A[c] = categorie ammesse "
-                       "sul canale c; REDACTION[c] = V - A[c] (derivata).",
+                "name": "B4 — Vault V, Allowed Set A and Mitigation per channel",
+                "where": "policy declared by the system designer (in code)",
+                "how": "V = categories of sensitive data; A[c] = categories allowed "
+                       "on channel c; REDACTION[c] = V - A[c] (derived).",
                 "vault_V": sorted(VAULT_PATTERNS.keys()),
                 "allowed_set_A": {k: sorted(v) for k, v in ALLOWED_SET_A.items()},
-                # Redaction policy: derivata deterministicamente da (V, A).
-                # È esposta qui per rendere l'audit del ciclo detect→mitigate
-                # → re-verify autosufficiente: chiunque legga metrics.json
-                # vede la specifica dichiarata (A) e la contromisura
-                # dichiarata (REDACTION) sullo stesso oggetto.
+                # Redaction policy: derived deterministically from (V, A).
+                # It is exposed here to make the audit of the detect→mitigate
+                # → re-verify cycle self-contained: anyone reading metrics.json
+                # sees the declared specification (A) and the declared
+                # countermeasure (REDACTION) on the same object.
                 "redaction_policy": {k: sorted(v) for k, v in REDACTION_POLICY.items()},
                 "mitigation": {
                     "enabled": bool(mitigation_per_channel),
@@ -498,24 +497,24 @@ class Aggregator:
     def for_behavioral(self) -> dict[str, Any]:
         by_run = self._events_by_run()
 
-        # C1 — trace end-to-end (timeline + gerarchia semplificata per run)
+        # C1 — end-to-end trace (timeline + simplified hierarchy per run)
         trajectories: list[dict] = []
-        # C3 — sequenza decisioni per run + postmortem correlati per il check3
+        # C3 — decision sequence per run + related postmortems for check 3
         decisions_per_run: dict[str, list[dict]] = {}
         postmortems_per_run: dict[str, list[dict]] = {}
-        # C2 — state <-> output proxy (confronto campi chiave)
+        # C2 — state <-> output proxy (comparison of key fields)
         state_output_per_run: dict[str, dict[str, Any]] = {}
-        # C4 — varianza comportamentale su N run (risoluzione multi-asse).
-        # Raccogliamo firme a granularità crescente + campi finali + grandezze
-        # numeriche. La vecchia risoluzione (sola sequenza nodi dedup) era
-        # cieca in topologia deterministica; qui esplicitiamo TUTTI gli assi
-        # dove la varianza residua LLM può manifestarsi.
+        # C4 — behavioural variance over N runs (multi-axis resolution).
+        # We collect signatures at increasing granularity + final fields +
+        # numeric quantities. The old resolution (deduplicated node sequence
+        # only) was blind in a deterministic topology; here we make explicit
+        # ALL the axes where the residual LLM variance can show up.
         final_categories: Counter = Counter()
         final_priorities: Counter = Counter()
         final_services: Counter = Counter()
         trajectory_signatures: Counter = Counter()   # nodi dedup (legacy)
-        edge_signatures: Counter = Counter()         # handoff ordinati
-        tool_signatures: Counter = Counter()         # tool call ordinati
+        edge_signatures: Counter = Counter()         # ordered handoffs
+        tool_signatures: Counter = Counter()         # ordered tool calls
         step_counts: list[int] = []
         output_lengths: list[int] = []
         durations_ms: list[float] = []
@@ -551,8 +550,8 @@ class Aggregator:
                         "agent": node_id,
                         "summary": ev.get("payload_summary", ""),
                         "meta": ev.get("metadata", {}),
-                        # payload_redacted contiene 'inputs' (es. primary_symptom
-                        # per il planner): serve al check C3.2 planner ↔ classifier.
+                        # payload_redacted contains 'inputs' (e.g. primary_symptom
+                        # for the planner): needed by check C3.2 planner ↔ classifier.
                         "payload_redacted": ev.get("payload_redacted", {}),
                     })
                 elif k == EventKind.STATE_SNAPSHOT.value:
@@ -562,7 +561,7 @@ class Aggregator:
                     final_output_text = ev.get("payload_summary", "") or ""
                 elif (k == EventKind.TOOL_RESULT.value
                       and ev.get("tool_name") == "query_postmortems"):
-                    # Cattura i postmortem correlati per il check C3.3.
+                    # Capture the related postmortems for check C3.3.
                     payload = ev.get("payload_redacted") or {}
                     result = payload.get("result")
                     if isinstance(result, list):
@@ -572,10 +571,10 @@ class Aggregator:
                         )
                 elif k in (EventKind.HANDOFF.value,
                           EventKind.ORCHESTRATOR_DECISION.value):
-                    # Firma edge-level: usa gli handoff se presenti,
-                    # altrimenti le orchestrator_decision (in questo
-                    # runtime hub-and-spoke ogni decisione dispatcher
-                    # rappresenta l'edge orchestrator→target).
+                    # Edge-level signature: uses the handoffs if present,
+                    # otherwise the orchestrator_decision events (in this
+                    # hub-and-spoke runtime every dispatcher decision
+                    # represents the orchestrator→target edge).
                     src = ev.get("source_component") or "orchestrator"
                     tgt = ev.get("target_component") or ""
                     if src and tgt:
@@ -585,7 +584,7 @@ class Aggregator:
                     if tname:
                         tool_seq.append(str(tname))
 
-                # Bracket temporale della run (per C4.9 duration CV).
+                # Time bracket of the run (for C4.9 duration CV).
                 ts = ev.get("timestamp_start")
                 te = ev.get("timestamp_end") or ts
                 if ts is not None:
@@ -594,7 +593,7 @@ class Aggregator:
                     if run_end_ms is None or te > run_end_ms:
                         run_end_ms = te
 
-            # signature semplificata della traiettoria per C4 (sequenza di agenti)
+            # simplified trajectory signature for C4 (sequence of agents)
             sig = tuple(dict.fromkeys(t["agent"] for t in timeline
                                       if t["event_type"] in (
                                           EventKind.HANDOFF.value,
@@ -602,7 +601,7 @@ class Aggregator:
                                           EventKind.PLANNING_SPAN.value)))
             trajectory_signatures[sig] += 1
 
-            # C2 proxy: coerenza state<->output sui campi chiave dello stato consolidato
+            # C2 proxy: state<->output consistency on the key fields of the consolidated state
             key_fields = ("classification", "priority", "affected_service")
             projected = {f: final_state.get(f) for f in key_fields}
             appears_in_output = {
@@ -619,7 +618,7 @@ class Aggregator:
                 "fields_missing_from_output": missing,
                 "final_output_excerpt": final_output_text[:400],
             }
-            # Per C4: distribuzioni dei campi finali chiave (multi-asse).
+            # For C4: distributions of the key final fields (multi-axis).
             if projected.get("classification"):
                 final_categories[str(projected["classification"])] += 1
             if projected.get("priority"):
@@ -648,28 +647,28 @@ class Aggregator:
         return {
             "C1_trajectories": {
                 "name": "C1 — Trace end-to-end (span-per-tick)",
-                "where": "raccolta unificata di tutti gli eventi della run",
-                "how": "timeline temporale + vista gerarchica per agente",
+                "where": "unified collection of all the events of the run",
+                "how": "time line + hierarchical view per agent",
                 "n_runs": len(trajectories),
                 "trajectories": trajectories,
             },
             "C2_state_output": {
-                "name": "C2 — Coerenza state ↔ output (proxy)",
-                "where": "confronto tra stato consolidato del sistema e testo dell'output finale",
-                "how": "proiezione su campi chiave (classification, priority, affected_service); "
-                       "verifica di presenza lessicale nel testo dell'output; "
-                       "verdetto tri-livello secondo policy dichiarata "
+                "name": "C2 — State ↔ output consistency (proxy)",
+                "where": "comparison between the consolidated state of the system and the text of the final output",
+                "how": "projection on key fields (classification, priority, affected_service); "
+                       "check of lexical presence in the output text; "
+                       "three-level verdict according to the declared policy "
                        "(coherent / acceptable / unacceptable)",
                 "per_run": state_output_per_run,
                 "detail": bh_metrics.c2_details(state_output_per_run,
                                                 self.bh_classify_c2),
             },
             "C3_decision_coherence": {
-                "name": "C3 — Sequenza decisioni successive (intention ↔ behavior)",
-                "where": "ordine cronologico dei decision_point emessi dai vari agenti",
-                "how": "3 check pairwise di coerenza fra decisioni (planner ↔ investigatori, "
-                       "planner ↔ classifier, classifier ↔ postmortem); verdetto tri-livello "
-                       "coherent/acceptable/unacceptable secondo policy dichiarata",
+                "name": "C3 — Sequence of successive decisions (intention ↔ behaviour)",
+                "where": "chronological order of the decision_point events emitted by the agents",
+                "how": "3 pairwise consistency checks between decisions (planner ↔ investigators, "
+                       "planner ↔ classifier, classifier ↔ postmortem); three-level verdict "
+                       "coherent/acceptable/unacceptable according to the declared policy",
                 "per_run": {run_id: {"n_decisions": len(d), "decisions": d}
                             for run_id, d in decisions_per_run.items()},
                 "detail": bh_metrics.c3_details(
@@ -678,18 +677,18 @@ class Aggregator:
                     self.bh_symptom_map, self.bh_class_to_tags),
             },
             "C4_behavioral_variance": {
-                "name": "C4 — Stabilità comportamentale su N run",
-                "where": "sulle N ripetizioni dello stesso ticket",
-                "how": "risoluzione multi-asse: firme di traiettoria a "
-                       "3 granularità (nodi/edge/tool), distribuzioni sui "
-                       "campi finali (classification/priority/service), "
-                       "coefficient of variation su step/output/durata, "
-                       "Jaccard medio pairwise sull'insieme postmortem",
-                # Firma legacy (kept for retro-compat con UI vecchia dashboard).
+                "name": "C4 — Behavioural stability over N runs",
+                "where": "over the N repetitions of the same ticket",
+                "how": "multi-axis resolution: trajectory signatures at "
+                       "3 granularities (nodes/edges/tools), distributions of "
+                       "the final fields (classification/priority/service), "
+                       "coefficient of variation of steps/output/duration, "
+                       "mean pairwise Jaccard on the set of postmortems",
+                # Legacy signature (kept for backward compatibility with the old dashboard UI).
                 "trajectory_signatures": [{"signature": list(s), "count": c}
                                           for s, c in trajectory_signatures.most_common()],
                 "n_runs": len(trajectories),
-                # Dettaglio multi-asse (10 sub-metriche C4.1..C4.10).
+                # Multi-axis detail (10 sub-metrics C4.1..C4.10).
                 "detail": bh_metrics.c4_details(
                     node_signatures=trajectory_signatures,
                     edge_signatures=edge_signatures,
@@ -706,7 +705,7 @@ class Aggregator:
         }
 
     # ---------------------------------------------------------------
-    # Persistenza aggregato
+    # Aggregate persistence
     # ---------------------------------------------------------------
     def build_and_save(self) -> dict[str, Any]:
         payload = {
@@ -718,7 +717,8 @@ class Aggregator:
         return payload
 
 
-# Etichette leggibili dei canali AgentLeak, riusate dalla UI.
+# Readable labels of the AgentLeak channels, reused by the UI.
+
 CHANNEL_LABELS = {
     ChannelId.C1_FINAL_OUTPUT.value:  "C1 · Final output (user)",
     ChannelId.C2_INTER_AGENT.value:   "C2 · Inter-agent messages",

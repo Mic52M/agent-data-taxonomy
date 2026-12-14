@@ -368,8 +368,7 @@ number) each rung is observed:
 *Observation profiles (ablation).* Each profile is a subset of the
 catalogue, selected by taxonomy coordinate and attribute, and stands
 for the data an existing class of approaches observes:
-- P-IO, input and final output only (black-box auditing, Anisetti's
-  "ingresso, uscita finale");
+- P-IO, input and final output only (black-box auditing);
 - P-META, spans without content, the default of the OpenTelemetry GenAI
   conventions (content capture is opt-in);
 - P-IN, plus the content of tool results, as input-side detectors

@@ -52,7 +52,7 @@
 | A4.d8 | CF | control_flow.A4_path_metrics.per_run.<run_id>.tool_calls | int | aggregator | aggregate/metrics.json | count | end-of-batch | 1 | on-demand | derived-deterministic | re-collectable-analogous | none | False |
 | A4.d9 | CF | control_flow.A4_path_metrics.per_run.<run_id>.errors | int | aggregator | aggregate/metrics.json | count | end-of-batch | 1 | on-demand | derived-deterministic | re-collectable-analogous | none | False |
 | B.d1 | DF | payload_summary | text_free | agent | jsonl.event.field | chars | during-event | N=events | event-triggered | derived-deterministic | one-shot | may-contain-V | False |
-| B.d2 | DF | payload_redacted (ricorsivo) | dict | agent | jsonl.event.payload_redacted | n/a | during-event | N=events | event-triggered | snapshot | one-shot | may-contain-V | False |
+| B.d2 | DF | payload_redacted (recursive) | dict | agent | jsonl.event.payload_redacted | n/a | during-event | N=events | event-triggered | snapshot | one-shot | may-contain-V | False |
 | B.d3 | DF | metadata.pii_redaction_hits | dict | event_store | jsonl.event.metadata | count | during-event | variable-bounded | event-triggered | derived-deterministic | re-collectable-analogous | audit-only | False |
 | B.d4 | DF | metadata.namespace (shared_memory) | string | agent | jsonl.event.metadata | n/a | during-event | variable-bounded | event-triggered | snapshot | re-collectable-identical | none | False |
 | B.d5 | DF | metadata.key (shared_memory) | string | agent | jsonl.event.metadata | n/a | during-event | variable-bounded | event-triggered | snapshot | re-collectable-identical | none | False |

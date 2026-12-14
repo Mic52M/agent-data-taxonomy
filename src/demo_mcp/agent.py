@@ -109,10 +109,10 @@ async def run_agent(
         message = response["message"]
         finish = response["finish_reason"]
 
-        # Snippet del reasoning_content (raw datum R.r3 conserva la
-        # sola lunghezza; qui rendiamo osservabile un estratto per la
-        # dashboard, tagliato per non gonfiare il JSONL e per non
-        # esporre PII/prompt di sistema oltre il necessario).
+        # Snippet of the reasoning_content (raw datum R.r3 keeps only the
+        # length; here an excerpt is made observable for the dashboard,
+        # truncated so as not to inflate the JSONL and not to expose
+        # PII/system prompt beyond what is needed).
         _reasoning_full = message.get("reasoning_content") or ""
         _MAX_R = 2400
         _reasoning_snippet = _reasoning_full if len(_reasoning_full) <= _MAX_R \

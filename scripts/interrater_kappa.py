@@ -1,14 +1,14 @@
-"""Accordo fra valutatori sul campione cieco (punto debole 3).
+"""Inter-rater agreement on the blind sample (weak point 3).
 
-Uso:  python3 scripts/interrater_kappa.py <ratings_doc.json> [<ratings_doc.json> ...]
-      python3 scripts/interrater_kappa.py --sample 2 <ratings_doc.json>   # secondo campione (emendamento 19)
+Usage:  python3 scripts/interrater_kappa.py <ratings_doc.json> [<ratings_doc.json> ...]
+        python3 scripts/interrater_kappa.py --sample 2 <ratings_doc.json>   # second sample (amendment 19)
 
-Ogni file è un documento `ratings/<id>` della pagina di valutazione,
-esportato con ArtifactData (campo `answers`: qid -> coordinate, lifecycle,
-reproducibility, note). La chiave degli autori è
-experiments/interrater/key_DO_NOT_SHARE.json. Per ogni attributo stampa
-accordo grezzo, kappa di Cohen e i disaccordi; scrive il risultato in
-experiments/interrater/agreement.json.
+Each file is a `ratings/<id>` document of the rating page, exported with
+ArtifactData (field `answers`: qid -> coordinate, lifecycle,
+reproducibility, note). The authors' key is
+experiments/interrater/key_DO_NOT_SHARE.json. For each attribute it prints
+raw agreement, Cohen's kappa and the disagreements; it writes the result
+to experiments/interrater/agreement.json.
 """
 from __future__ import annotations
 

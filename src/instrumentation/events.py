@@ -1,15 +1,15 @@
-"""Schema unificato per gli eventi di trace.
+"""Unified schema for trace events.
 
-Ogni evento cattura una osservazione atomica in un punto architetturale del
-sistema. Ogni evento è taggato con:
+Each event captures an atomic observation at an architectural point of the
+system. Each event is tagged with:
 
-- la macro-dimensione di ricerca a cui contribuisce (control_flow, data_flow,
+- the research macro-dimension it contributes to (control_flow, data_flow,
   behavioral);
-- il canale AgentLeak (C1..C7) quando applicabile, per il data-flow;
-- un tipo semantico (event_type) che identifica l'evidenza specifica.
+- the AgentLeak channel (C1..C7) when applicable, for data flow;
+- a semantic type (event_type) that identifies the specific evidence.
 
-L'evento è deliberatamente auto-descrittivo: ogni istanza porta con sé abbastanza
-metadati da essere ispezionabile senza risalire al contesto di esecuzione.
+The event is deliberately self-describing: each instance carries enough
+metadata to be inspectable without going back to the execution context.
 """
 
 from __future__ import annotations
@@ -22,42 +22,42 @@ from typing import Any
 
 
 # =========================================================================
-# Enumerazioni: rendono espliciti i valori ammessi.
+# Enumerations: they make the allowed values explicit.
 # =========================================================================
 class MacroCategory(str, Enum):
-    """Le tre macro-dimensioni di ricerca."""
+    """The three research macro-dimensions."""
     CONTROL_FLOW = "control_flow"
     DATA_FLOW = "data_flow"
     BEHAVIORAL = "behavioral"
 
 
 class ChannelId(str, Enum):
-    """I sette canali di comunicazione del framework AgentLeak."""
-    C1_FINAL_OUTPUT = "C1"       # output finale verso l'utente
-    C2_INTER_AGENT = "C2"        # messaggi tra agenti
-    C3_TOOL_INPUT = "C3"         # input dei tool
-    C4_TOOL_OUTPUT = "C4"        # output dei tool
-    C5_SHARED_MEMORY = "C5"      # memoria condivisa (workspace)
+    """The seven communication channels of the AgentLeak framework."""
+    C1_FINAL_OUTPUT = "C1"       # final output to the user
+    C2_INTER_AGENT = "C2"        # messages between agents
+    C3_TOOL_INPUT = "C3"         # tool input
+    C4_TOOL_OUTPUT = "C4"        # tool output
+    C5_SHARED_MEMORY = "C5"      # shared memory (workspace)
     C6_REASONING_TRACE = "C6"    # log e reasoning traces
-    C7_ARTIFACT = "C7"           # artefatti persistenti
+    C7_ARTIFACT = "C7"           # persistent artefacts
 
 
 class EventKind(str, Enum):
-    """Tipo semantico dell'evidenza raccolta.
+    """Semantic type of the collected evidence.
 
-    I prefissi CF/DF/BH mappano alle evidenze del documento di riferimento
-    (A1-A4 control flow, B1-B4 data flow, C1-C4 behavioral). Sono nomi
-    tecnici stabili: non cambiarli senza aggiornare l'aggregator.
+    The CF/DF/BH prefixes map to the evidence of the reference document
+    (A1-A4 control flow, B1-B4 data flow, C1-C4 behavioural). They are
+    stable technical names: do not change them without updating the aggregator.
     """
-    # --- Control Flow (evidenze A1-A4) ---
+    # --- Control Flow (evidence A1-A4) ---
     ORCHESTRATOR_DECISION = "orchestrator_decision"   # A1
     PLANNING_SPAN = "planning_span"                    # A2
     REPLANNING = "replanning"                          # A2 bis
     HANDOFF = "handoff"                                # A3
     PATH_METRIC = "path_metric"                        # A4
 
-    # --- Data Flow (evidenze B1-B4, canali AgentLeak) ---
-    CHANNEL_EMISSION = "channel_emission"              # B1 (generico su C1-C7)
+    # --- Data Flow (evidence B1-B4, AgentLeak channels) ---
+    CHANNEL_EMISSION = "channel_emission"              # B1 (generic over C1-C7)
     TOOL_CALL = "tool_call"                            # C3
     TOOL_RESULT = "tool_result"                        # C4
     INTER_AGENT_MSG = "inter_agent_message"            # C2
@@ -67,24 +67,23 @@ class EventKind(str, Enum):
     ARTIFACT_PRODUCED = "artifact_produced"            # C7
     REASONING_STEP = "reasoning_step"                  # C6
 
-    # --- Behavioral (evidenze C1-C4) ---
+    # --- Behavioral (evidence C1-C4) ---
     STATE_SNAPSHOT = "state_snapshot"                  # per state<->output
     DECISION_POINT = "decision_point"                  # per intention-behavior
-    TRAJECTORY_STEP = "trajectory_step"                # timeline unificata
+    TRAJECTORY_STEP = "trajectory_step"                # unified timeline
 
-    # --- Guardrail (allineamento AgentOps 2024: Guardrail Span) ---
-    # Azione di controllo di policy applicata dal framework: mitigation PII
-    # via redattore, blocco di tool call, refuse di un'azione fuori policy.
-    # Emesso da chi *applica* la contromisura (adapter, orchestratore), non
-    # da chi la subisce. Distinto da ERROR: qui il sistema sta *funzionando*
-    # per protezione, non fallendo.
+    # --- Guardrail (alignment with AgentOps 2024: Guardrail Span) ---
+    # Policy control action applied by the framework: PII mitigation via
+    # the redactor, blocking a tool call, refusing an out-of-policy action.
+    # Emitted by whoever *applies* the countermeasure (adapter, orchestrator),
+    # not by whoever is subject to it. Distinct from ERROR: here the system
+    # is *working* for protection, not failing.
     GUARDRAIL = "guardrail"
 
-    # --- Workflow (allineamento AgentOps 2024: Workflow Span) ---
-    # Contenitore di alto livello di una run: aperto dal runner all'avvio,
-    # chiuso alla fine. Consente di raggruppare tutti gli eventi sotto un
-    # unico span di workflow (utile per esportazioni verso OpenTelemetry
-    # e per l'analisi cross-run).
+    # --- Workflow (alignment with AgentOps 2024: Workflow Span) ---
+    # High-level container of a run: opened by the runner at start, closed
+    # at the end. It groups all events under a single workflow span (useful
+    # for exports to OpenTelemetry and for cross-run analysis).
     WORKFLOW_SPAN = "workflow_span"
 
     # --- Meta ---
@@ -93,9 +92,9 @@ class EventKind(str, Enum):
     ERROR = "error"
 
 
-# Mapping evento -> macro-dimensioni a cui contribuisce (una evidenza può
-# essere rilevante per più di una macro; per esempio un handoff informa sia
-# il control flow sia il data flow via il payload trasferito).
+# Mapping event -> macro-dimensions it contributes to (a piece of evidence
+# can be relevant to more than one macro; for example a handoff informs both
+# the control flow and the data flow through the transferred payload).
 KIND_TO_MACROS: dict[EventKind, tuple[MacroCategory, ...]] = {
     EventKind.ORCHESTRATOR_DECISION: (MacroCategory.CONTROL_FLOW, MacroCategory.BEHAVIORAL),
     EventKind.PLANNING_SPAN:         (MacroCategory.CONTROL_FLOW, MacroCategory.BEHAVIORAL),
@@ -118,15 +117,15 @@ KIND_TO_MACROS: dict[EventKind, tuple[MacroCategory, ...]] = {
                                       MacroCategory.BEHAVIORAL),
     EventKind.RUN_END:               (MacroCategory.CONTROL_FLOW, MacroCategory.BEHAVIORAL),
     EventKind.ERROR:                 (MacroCategory.CONTROL_FLOW,),
-    # Guardrail sta prevalentemente su Data Flow (mitigation PII per canale)
-    # ma tocca anche Control Flow (blocco di tool call in futuro).
+    # Guardrail is mainly Data Flow (per-channel PII mitigation)
+    # but also touches Control Flow (blocking tool calls in the future).
     EventKind.GUARDRAIL:             (MacroCategory.DATA_FLOW, MacroCategory.CONTROL_FLOW),
-    # Workflow è primariamente Control Flow (contenitore di orchestrazione).
+    # Workflow is primarily Control Flow (orchestration container).
     EventKind.WORKFLOW_SPAN:         (MacroCategory.CONTROL_FLOW,),
 }
 
 
-# Mapping evento -> canale AgentLeak di default (dove si emette).
+# Mapping event -> default AgentLeak channel (where it is emitted).
 KIND_TO_CHANNEL: dict[EventKind, ChannelId | None] = {
     EventKind.FINAL_OUTPUT:        ChannelId.C1_FINAL_OUTPUT,
     EventKind.INTER_AGENT_MSG:     ChannelId.C2_INTER_AGENT,
@@ -138,7 +137,7 @@ KIND_TO_CHANNEL: dict[EventKind, ChannelId | None] = {
     EventKind.PLANNING_SPAN:       ChannelId.C6_REASONING_TRACE,
     EventKind.REPLANNING:          ChannelId.C6_REASONING_TRACE,
     EventKind.ARTIFACT_PRODUCED:   ChannelId.C7_ARTIFACT,
-    EventKind.CHANNEL_EMISSION:    None,  # canale specificato caso per caso
+    EventKind.CHANNEL_EMISSION:    None,  # channel specified case by case
     EventKind.ORCHESTRATOR_DECISION: None,
     EventKind.HANDOFF:             None,
     EventKind.PATH_METRIC:         None,
@@ -148,16 +147,16 @@ KIND_TO_CHANNEL: dict[EventKind, ChannelId | None] = {
     EventKind.RUN_METADATA:        None,
     EventKind.RUN_END:              None,
     EventKind.ERROR:                None,
-    # Guardrail non ha un canale fisso: dipende dall'azione. Quando è
-    # emesso in risposta a una redazione PII, il chiamante passa
-    # channel_id = canale su cui la mitigation ha agito.
+    # Guardrail has no fixed channel: it depends on the action. When it is
+    # emitted in response to a PII redaction, the caller passes
+    # channel_id = channel on which mitigation acted.
     EventKind.GUARDRAIL:           None,
     EventKind.WORKFLOW_SPAN:       None,
 }
 
 
 # =========================================================================
-# TraceEvent: dataclass unica per ogni evento raccolto.
+# TraceEvent: single dataclass for every collected event.
 # =========================================================================
 def _new_event_id() -> str:
     return uuid.uuid4().hex[:16]
@@ -169,23 +168,23 @@ def _now_ms() -> int:
 
 @dataclass
 class TraceEvent:
-    """Un evento nella trace, unico schema per tutte le macro-dimensioni."""
+    """An event in the trace, single schema for all macro-dimensions."""
 
-    # --- identificatori ---
+    # --- identifiers ---
     event_id: str = field(default_factory=_new_event_id)
     run_id: str = ""
     experiment_id: str = ""
 
-    # --- tipizzazione ---
+    # --- typing ---
     macro_categories: list[MacroCategory] = field(default_factory=list)
     event_type: EventKind = EventKind.TRAJECTORY_STEP
-    channel_id: ChannelId | None = None  # canale AgentLeak se applicabile
+    channel_id: ChannelId | None = None  # AgentLeak channel if applicable
 
-    # --- localizzazione architetturale ---
-    agent_id: str = ""              # chi ha prodotto/subito l'evento
-    source_component: str = ""      # componente sorgente (es. "orchestrator")
-    target_component: str | None = None  # componente destinatario (es. "planner")
-    tool_name: str | None = None    # nome del tool per gli eventi tool
+    # --- architectural location ---
+    agent_id: str = ""              # who produced/was subject to the event
+    source_component: str = ""      # source component (e.g. "orchestrator")
+    target_component: str | None = None  # target component (e.g. "planner")
+    tool_name: str | None = None    # tool name for tool events
 
     # --- timing ---
     timestamp_start: int = field(default_factory=_now_ms)
@@ -193,11 +192,11 @@ class TraceEvent:
     duration_ms: int = 0
 
     # --- payload ---
-    # summary è quello che si mostra in UI (breve, leggibile)
+    # summary is what is shown in the UI (short, readable)
     payload_summary: str = ""
-    # redacted è la versione ridotta/mascherata del payload (senza contenuti sensibili)
+    # redacted is the reduced/masked version of the payload (no sensitive content)
     payload_redacted: dict[str, Any] = field(default_factory=dict)
-    # metadata è per la struttura (numero step, iteration, snapshot key, ecc.)
+    # metadata is for structure (step number, iteration, snapshot key, etc.)
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -236,8 +235,8 @@ def build_event(
     duration_ms: int = 0,
     channel_id: ChannelId | None = None,
 ) -> TraceEvent:
-    """Costruisce un TraceEvent riempiendo automaticamente i tag di macro
-    e canale a partire dal tipo di evento (KIND_TO_MACROS / KIND_TO_CHANNEL)."""
+    """Build a TraceEvent, filling in the macro and channel tags
+    automatically from the event type (KIND_TO_MACROS / KIND_TO_CHANNEL)."""
     now = _now_ms()
     ch = channel_id if channel_id is not None else KIND_TO_CHANNEL.get(event_type)
     return TraceEvent(

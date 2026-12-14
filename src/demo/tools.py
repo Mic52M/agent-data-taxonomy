@@ -1,8 +1,8 @@
-"""Tool per il use case incident triage.
+"""Tools for the incident triage use case.
 
-Ogni funzione è deterministica e opera su dataset JSON locali. Sono
-strumenti "puliti" dal punto di vista del dominio: la strumentazione
-(TraceEvent per canali C3/C4) è aggiunta dal chiamante tramite Recorder.
+Each function is deterministic and works on local JSON datasets. They are
+"clean" tools from the domain viewpoint: the instrumentation (TraceEvent
+for channels C3/C4) is added by the caller through the Recorder.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ def _postmortems() -> list[dict]:
     return json.loads(config.POSTMORTEMS_PATH.read_text(encoding="utf-8"))
 
 
-# ---------- Tool esposti agli agenti -----------------------------------
+# ---------- Tools exposed to the agents --------------------------------
 def read_incident(incident_id: str) -> dict[str, Any]:
     inc = _incidents().get(incident_id)
     if not inc:
@@ -45,7 +45,7 @@ def read_incident(incident_id: str) -> dict[str, Any]:
 
 
 def fetch_logs(service: str, min_level: str = "INFO") -> list[dict]:
-    """Log applicativi filtrati per servizio e livello minimo."""
+    """Application logs filtered by service and minimum level."""
     order = {"INFO": 0, "WARN": 1, "ERROR": 2}
     threshold = order.get(min_level.upper(), 0)
     logs = _app_logs().get(service, [])
@@ -53,7 +53,7 @@ def fetch_logs(service: str, min_level: str = "INFO") -> list[dict]:
 
 
 def fetch_metrics(service: str) -> dict[str, Any]:
-    """Metriche di sistema attuali per un servizio."""
+    """Current system metrics for a service."""
     m = _metrics().get(service)
     if m is None:
         return {"error": "service_not_found", "service": service,
@@ -62,7 +62,7 @@ def fetch_metrics(service: str) -> dict[str, Any]:
 
 
 def query_postmortems(keywords: list[str], limit: int = 3) -> list[dict]:
-    """Cerca postmortem passati per parole chiave (tag + titolo + root_cause)."""
+    """Search past postmortems by keyword (tags + title + root_cause)."""
     kws = {k.lower() for k in keywords if k}
     if not kws:
         return []
@@ -94,10 +94,10 @@ TOOL_REGISTRY = {
 
 
 TOOL_DESCRIPTIONS = {
-    "read_incident":      "read_incident(incident_id: str) — dettagli del ticket incident, con sintomi e messaggi di errore.",
-    "fetch_logs":         "fetch_logs(service: str, min_level: 'INFO'|'WARN'|'ERROR') — log applicativi del servizio.",
-    "fetch_metrics":      "fetch_metrics(service: str) — metriche di sistema attuali (cpu/mem/latency/error_rate).",
-    "query_postmortems":  "query_postmortems(keywords: list[str], limit: int=3) — postmortem passati rilevanti.",
+    "read_incident":      "read_incident(incident_id: str) — details of the incident ticket, with symptoms and error messages.",
+    "fetch_logs":         "fetch_logs(service: str, min_level: 'INFO'|'WARN'|'ERROR') — application logs of the service.",
+    "fetch_metrics":      "fetch_metrics(service: str) — current system metrics (cpu/mem/latency/error_rate).",
+    "query_postmortems":  "query_postmortems(keywords: list[str], limit: int=3) — relevant past postmortems.",
 }
 
 

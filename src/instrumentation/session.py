@@ -1,11 +1,11 @@
-"""Run Session Manager: gestisce l'identità di una run e di un esperimento.
+"""Run Session Manager: manages the identity of a run and of an experiment.
 
-Un esperimento = N run indipendenti dello stesso ticket, associate a uno stesso
-experiment_id. Ogni run ha un run_id univoco. La sessione tiene traccia di:
+An experiment = N independent runs of the same ticket, sharing the same
+experiment_id. Each run has a unique run_id. The session tracks:
 
-- metadati dell'esperimento (ticket, macro selezionata, modello, N richiesto);
-- timestamp di apertura e chiusura;
-- eventi emessi in append-only via l'EventStore associato.
+- experiment metadata (ticket, selected macro, model, requested N);
+- opening and closing timestamps;
+- events emitted append-only through the associated EventStore.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ def _new_id(prefix: str) -> str:
 
 @dataclass
 class ExperimentMeta:
-    """Metadati statici di un esperimento (immutabili dopo la creazione)."""
+    """Static metadata of an experiment (immutable after creation)."""
     experiment_id: str
     ticket_id: str
     macro_focus: str
@@ -32,9 +32,9 @@ class ExperimentMeta:
     started_at: int
     created_by: str = "demo"
     notes: str = ""
-    # Se True, il layer di persistenza ha applicato mitigation PII per-canale.
-    # Un batch "raw" (False) documenta la detection senza contromisura; un
-    # batch "redacted" (True) documenta il ciclo detect→mitigate→re-verify.
+    # If True, the persistence layer applied per-channel PII mitigation.
+    # A "raw" batch (False) documents detection without countermeasure; a
+    # "redacted" batch (True) documents the detect→mitigate→re-verify cycle.
     dataflow_redaction_enabled: bool = True
 
     def to_dict(self) -> dict[str, Any]:
@@ -54,7 +54,7 @@ class ExperimentMeta:
 
 @dataclass
 class RunMeta:
-    """Metadati di una singola run all'interno di un esperimento."""
+    """Metadata of a single run within an experiment."""
     run_id: str
     experiment_id: str
     run_index: int  # 1..N
@@ -78,10 +78,10 @@ class RunMeta:
 
 
 class RunSessionManager:
-    """Genera gli identificatori e traccia il ciclo di vita run/esperimento.
+    """Generate the identifiers and track the run/experiment lifecycle.
 
-    L'oggetto non decide dove scrivere: quello è compito dell'EventStore.
-    Qui teniamo solo l'identità e i metadati.
+    The object does not decide where to write: that is the EventStore's job.
+    Here we keep only identity and metadata.
     """
 
     def __init__(self, ticket_id: str, macro_focus: str, model: str,
@@ -101,7 +101,8 @@ class RunSessionManager:
         )
         self.runs: list[RunMeta] = []
 
-    # ------- API di ciclo di vita --------------------------------------
+    # ------- lifecycle API ---------------------------------------------
+
     def start_run(self, run_index: int) -> RunMeta:
         run = RunMeta(
             run_id=_new_id("run"),

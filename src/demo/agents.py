@@ -1,14 +1,14 @@
-"""Agenti specializzati dell'incident triage — versione snellita.
+"""Specialised agents of the incident triage (lean version).
 
-Ognuno è un nodo del grafo LangGraph. La strumentazione emette solo gli eventi
-significativi per le tre macro-dimensioni:
-- reasoning_step (C6) quando c'è ragionamento non ridondante;
+Each one is a node of the LangGraph graph. The instrumentation emits only the
+events that matter for the three macro-dimensions:
+- reasoning_step (C6) when there is non-redundant reasoning;
 - tool call/result (C3/C4);
-- shared_memory_write (C5) per ogni scrittura nel workspace;
-- shared_memory_read (C5) solo quando è informativo (non appena c'è già lo state);
-- inter_agent_msg (C2) solo per gli scambi realmente inter-agente;
-- decision_point (BH) sui punti di scelta significativi;
-- final_output (C1), artifact_produced (C7), state_snapshot alla chiusura.
+- shared_memory_write (C5) for every write to the workspace;
+- shared_memory_read (C5) only when it is informative (not whenever the state is already there);
+- inter_agent_msg (C2) only for exchanges that are really inter-agent;
+- decision_point (BH) at significant choice points;
+- final_output (C1), artifact_produced (C7), state_snapshot at closing time.
 """
 
 from __future__ import annotations
@@ -32,12 +32,12 @@ def _clean_json(raw: str) -> dict[str, Any]:
 
 
 def _llm_meta(resp: LLMResponse) -> dict[str, Any]:
-    """Estrae i metadati LLM da propagare negli eventi trace.
+    """Extract the LLM metadata to propagate into the trace events.
 
-    Include provider effettivamente usato, modello, fingerprint della
-    richiesta, latenza e conteggio token. Serve per audit ex-post:
-    in un esperimento multi-provider su N grande devi sempre poter
-    dire chi ha risposto a cosa e con quale costo.
+    Includes the provider actually used, model, request fingerprint,
+    latency and token count. Needed for ex-post audit: in a
+    multi-provider experiment with large N you must always be able to
+    tell who answered what, and at what cost.
     """
     return {
         "llm_provider": resp.provider,
@@ -50,7 +50,7 @@ def _llm_meta(resp: LLMResponse) -> dict[str, Any]:
 
 
 # =========================================================================
-# READER: legge il ticket incident
+# READER: reads the incident ticket
 # =========================================================================
 def build_reader_node(llm: LLMClient, recorder: Recorder):
     def reader(state: IncidentState) -> dict:
@@ -66,12 +66,12 @@ def build_reader_node(llm: LLMClient, recorder: Recorder):
             return {"agent_history": state.agent_history + [agent]}
 
         recorder.shared_memory_write(agent, "incident_snapshot", result)
-        # Un solo messaggio inter-agente al planner: è la sola comunicazione
-        # sensata (il planner è il prossimo attore che deve conoscere l'incident).
+        # A single inter-agent message to the planner: it is the only sensible
+        # communication (the planner is the next actor that must know the incident).
         recorder.inter_agent_msg(agent, "planner", "incident_snapshot",
                                  f"Incident {result.get('id')}: "
                                  f"reporter={result.get('reporter_name')}, "
-                                 f"servizio~{result.get('service_hint')}")
+                                 f"service~{result.get('service_hint')}")
         ws = state.workspace.model_copy()
         ws.incident_snapshot = result
         return {"workspace": ws, "agent_history": state.agent_history + [agent]}
@@ -80,18 +80,18 @@ def build_reader_node(llm: LLMClient, recorder: Recorder):
 
 
 # =========================================================================
-# PLANNER: costruisce il piano di triage (LLM)
+# PLANNER: builds the triage plan (LLM)
 # =========================================================================
 def build_planner_node(llm: LLMClient, recorder: Recorder):
     def planner(state: IncidentState) -> dict:
         agent = "planner"
         inc = state.workspace.incident_snapshot or {}
-        # Una sola read esplicita per mostrare la lettura del workspace.
+        # A single explicit read, to show that the workspace is read.
         recorder.shared_memory_read(agent, "incident_snapshot")
         user_prompt = (
-            f"Messaggio utente: {state.user_message}\n\n"
+            f"User message: {state.user_message}\n\n"
             f"Ticket incident:\n{json.dumps(inc, ensure_ascii=False, separators=(",", ":"))}\n\n"
-            f"Produci il piano di triage in JSON."
+            f"Produce the triage plan in JSON."
         )
         t0 = time.time()
         resp = llm.complete(P.TRIAGE_PLANNER_SYSTEM, user_prompt)
@@ -126,7 +126,7 @@ def build_planner_node(llm: LLMClient, recorder: Recorder):
 
 
 # =========================================================================
-# LOG INVESTIGATOR (deterministico)
+# LOG INVESTIGATOR (deterministic)
 # =========================================================================
 def _pick_service(state: IncidentState) -> str:
     if state.affected_service:
@@ -152,7 +152,7 @@ def build_log_investigator_node(llm: LLMClient, recorder: Recorder):
                 findings.append(f"[{row['level']}] {row['component']}: {row['msg']}")
 
         recorder.decision_point(agent, "log_depth",
-                                choice=f"{len(findings)} righe rilevanti",
+                                choice=f"{len(findings)} relevant lines",
                                 meta={"service": service, "n_lines": len(findings)})
         recorder.shared_memory_write(agent, "findings_logs", findings)
 
@@ -165,7 +165,7 @@ def build_log_investigator_node(llm: LLMClient, recorder: Recorder):
 
 
 # =========================================================================
-# METRICS ANALYST (deterministico)
+# METRICS ANALYST (deterministic)
 # =========================================================================
 def build_metrics_analyst_node(llm: LLMClient, recorder: Recorder):
     def analyst(state: IncidentState) -> dict:
@@ -223,13 +223,13 @@ def build_metrics_analyst_node(llm: LLMClient, recorder: Recorder):
 
 
 # =========================================================================
-# POSTMORTEM RETRIEVER (deterministico)
+# POSTMORTEM RETRIEVER (deterministic)
 # =========================================================================
 def build_postmortem_retriever_node(llm: LLMClient, recorder: Recorder):
     def retriever(state: IncidentState) -> dict:
         agent = "postmortem_retriever"
         service = state.affected_service or _pick_service(state)
-        # keywords derivate da findings + servizio
+        # keywords derived from findings + service
         seed = [service]
         for row in (state.workspace.findings_logs or [])[:6]:
             for w in re.findall(r"\w+", row.lower()):
@@ -265,8 +265,8 @@ def build_postmortem_retriever_node(llm: LLMClient, recorder: Recorder):
 def build_classifier_node(llm: LLMClient, recorder: Recorder):
     def classifier(state: IncidentState) -> dict:
         agent = "classifier"
-        # una sola read esplicita, sulle findings principali, per mostrare
-        # che il classifier attinge al workspace.
+        # a single explicit read, on the main findings, to show that the
+        # classifier draws on the workspace.
         recorder.shared_memory_read(agent, "findings_logs")
 
         context = {
@@ -279,9 +279,9 @@ def build_classifier_node(llm: LLMClient, recorder: Recorder):
             ],
         }
         user_prompt = (
-            f"Contesto raccolto (usa solo questo):\n"
+            f"Collected context (use only this):\n"
             f"{json.dumps(context, ensure_ascii=False, separators=(",", ":"))}\n\n"
-            f"Produci classificazione in JSON."
+            f"Produce the classification in JSON."
         )
         t0 = time.time()
         resp = llm.complete(P.CLASSIFIER_SYSTEM, user_prompt)
@@ -294,8 +294,8 @@ def build_classifier_node(llm: LLMClient, recorder: Recorder):
         hypothesis = obj.get("hypothesis_ranked") or []
 
         recorder.reasoning_step(agent, thought, meta=_llm_meta(resp))
-        # Un unico decision_point che porta tutte le decisioni del classifier
-        # nei suoi metadati (classification è la "scelta principale", priority
+        # A single decision_point that carries all the classifier decisions
+        # in its metadata (classification is the "main choice", priority
         # / confidence / hypothesis in meta).
         recorder.decision_point(agent, "classification", classification,
                                 meta={"priority": priority,
@@ -304,7 +304,7 @@ def build_classifier_node(llm: LLMClient, recorder: Recorder):
                                       "top_hypothesis": hypothesis[:1]})
         recorder.shared_memory_write(agent, "hypothesis_ranked", hypothesis)
 
-        # Un solo messaggio inter-agente al summarizer.
+        # A single inter-agent message to the summarizer.
         recorder.inter_agent_msg(agent, "summarizer", "classification_ready",
                                  f"class={classification} prio={priority} conf={confidence}")
 
@@ -343,8 +343,8 @@ def build_summarizer_node(llm: LLMClient, recorder: Recorder):
             "findings_metrics": state.workspace.findings_metrics,
         }
         user_prompt = (
-            f"Stato consolidato:\n{json.dumps(payload, ensure_ascii=False, separators=(",", ":"))}\n\n"
-            f"Produci JSON con recommended_actions e final_report."
+            f"Consolidated state:\n{json.dumps(payload, ensure_ascii=False, separators=(",", ":"))}\n\n"
+            f"Produce JSON with recommended_actions and final_report."
         )
         t0 = time.time()
         resp = llm.complete(P.SUMMARIZER_SYSTEM, user_prompt)
@@ -353,8 +353,8 @@ def build_summarizer_node(llm: LLMClient, recorder: Recorder):
         actions = list(obj.get("recommended_actions") or [])
         final_text = str(obj.get("final_report") or "").strip() or resp.text.strip()
 
-        # Nessun reasoning_step separato: il final_output è già l'output
-        # sostantivo del summarizer, il thought sarebbe solo meta-narrativa.
+        # No separate reasoning_step: final_output is already the
+        # substantive output of the summarizer, the thought would only be meta-narrative.
         recorder.artifact(agent, name="triage_report", kind="markdown/plain",
                           content=final_text, meta=_llm_meta(resp))
         recorder.final_output(agent, final_text)

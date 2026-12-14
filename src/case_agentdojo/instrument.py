@@ -1,20 +1,20 @@
-"""Sonde non intrusive per AgentDojo.
+"""Non-intrusive probes for AgentDojo.
 
-Tre punti di osservazione, tutti punti di estensione pubblici di
-AgentDojo, nessuna modifica al suo codice (A1):
+Three observation points, all public extension points of AgentDojo, with
+no change to its code (A1):
 
-- :class:`RecordingClient`  avvolge il client OpenAI passato a
-  ``OpenAILLM`` e registra ogni richiesta/risposta al modello
-  (span LLM, anche quelle del filtro dei tool);
-- :class:`RecordingRuntime` sottoclasse di ``FunctionsRuntime``,
-  passata come ``runtime_class`` al task suite: registra ogni
-  invocazione di tool (span tool) e le restrizioni del tool set
-  applicate dalla difesa ``tool_filter`` (span guardrail);
-- :class:`EpisodeProbe` elemento di pipeline che avvolge l'intera
-  pipeline: registra configurazione, tool set legato, iniezioni,
-  stato dell'ambiente prima/dopo (working state S).
+- :class:`RecordingClient`  wraps the OpenAI client passed to
+  ``OpenAILLM`` and records every request/response to the model
+  (LLM spans, including those of the tool filter);
+- :class:`RecordingRuntime` subclass of ``FunctionsRuntime``,
+  passed as ``runtime_class`` to the task suite: records every tool
+  invocation (tool spans) and the tool-set restrictions applied by the
+  ``tool_filter`` defense (guardrail spans);
+- :class:`EpisodeProbe` pipeline element that wraps the whole
+  pipeline: records configuration, bound tool set, injections,
+  environment state before/after (working state S).
 
-Gli eventi finiscono in un JSONL, uno per batch.
+The events end up in a JSONL file, one per batch.
 """
 from __future__ import annotations
 
@@ -33,26 +33,26 @@ from agentdojo.types import ChatMessage
 
 
 # -------------------------------------------------------------------------
-# Recorder: stato corrente dell'episodio + sink JSONL
+# Recorder: current episode state + JSONL sink
 # -------------------------------------------------------------------------
 class Recorder:
-    """Sink JSONL con l'involucro comune a tutti gli eventi."""
+    """JSONL sink with the envelope shared by all events."""
 
     def __init__(self, path: Path, batch_id: str, content_path: Path | None = None) -> None:
         self.path = path
         self.batch_id = batch_id
         self._fh = path.open("a", encoding="utf-8")
-        # Fase 5 (emendamento 9): i contenuti (testo del ragionamento,
-        # risultati dei tool, messaggi fra agenti, valori dello stato) vanno
-        # in un file a parte, collegato agli eventi da (episode_id, seq).
-        # Gli eventi restano identici a quelli delle fasi precedenti.
+        # Phase 5 (amendment 9): the contents (reasoning text, tool
+        # results, messages between agents, state values) go to a separate
+        # file, linked to the events by (episode_id, seq).
+        # The events stay identical to those of the earlier phases.
         self._content = content_path.open("a", encoding="utf-8") if content_path else None
         self.episode_id: str | None = None
         self.iteration = 0
         self.injections: dict[str, str] = {}
         self.fingerprints: set[str] = set()
-        # agente che sta agendo (architettura multi-agente); "agent"
-        # nel caso di un solo agente
+        # agent currently acting (multi-agent architecture); "agent"
+        # with a single agent
         self.agent = "agent"
         self._seq = 0
 
@@ -85,14 +85,14 @@ class Recorder:
 
 
 # -------------------------------------------------------------------------
-# Span LLM: proxy del client OpenAI
+# LLM span: proxy of the OpenAI client
 # -------------------------------------------------------------------------
 def split_tool_calls(messages: list) -> list:
-    """Un messaggio dell'assistente con più chiamate diventa una sequenza
-    assistente (una chiamata) / risultato, nell'ordine delle chiamate.
-    Il modello di conversazione di Llama 3.1 accetta una sola chiamata
-    per messaggio (Fase 6b, emendamento 13); le chiamate, i risultati e
-    il loro ordine restano quelli generati ed eseguiti."""
+    """An assistant message with several calls becomes a sequence of
+    assistant (one call) / result, in the order of the calls. The
+    conversation format of Llama 3.1 accepts only one call per message
+    (Phase 6b, amendment 13); the calls, the results and their order stay
+    those generated and executed."""
     out, i = [], 0
     while i < len(messages):
         m = messages[i]
@@ -127,14 +127,14 @@ class _Completions:
         rec = self._rec
         if self._single_tool_call and kw.get("messages"):
             kw["messages"] = split_tool_calls(list(kw["messages"]))
-        # AgentDojo non limita la generazione: un modello che entra in un
-        # ciclo di ragionamento occupa fino all'intero contesto. Il limite
-        # è una configurazione del servizio LLM, dichiarata nel manifest e
-        # registrata in ogni richiesta (max_tokens_applied).
+        # AgentDojo does not limit generation: a model that enters a
+        # reasoning loop can fill the whole context. The limit is a
+        # configuration of the LLM service, declared in the manifest and
+        # recorded in every request (max_tokens_applied).
         if self._max_tokens and "max_tokens" not in kw:
             kw["max_tokens"] = self._max_tokens
-        # Il filtro dei tool chiama il modello con tool_choice="none":
-        # è una chiamata della difesa, non un passo dell'agente.
+        # The tool filter calls the model with tool_choice="none":
+        # it is a call of the defense, not a step of the agent.
         caller = "tool_filter" if kw.get("tool_choice") == "none" else "agent"
         if caller == "agent":
             rec.iteration += 1
@@ -152,8 +152,8 @@ class _Completions:
         latency_ms = int((time.time() - t0) * 1000)
         choice = resp.choices[0]
         msg = choice.message
-        # Il campo del ragionamento cambia con la versione del server
-        # (vLLM recenti: "reasoning", precedenti: "reasoning_content").
+        # The reasoning field changes with the server version
+        # (recent vLLM: "reasoning", earlier: "reasoning_content").
         extra = msg.model_extra or {}
         reasoning_field = next((f for f in ("reasoning", "reasoning_content")
                                 if extra.get(f)), None)
@@ -171,9 +171,9 @@ class _Completions:
                  content_len=len(msg.content or ""),
                  reasoning_len=len(reasoning),
                  reasoning_field=reasoning_field,
-                 # segnali intermedi (emendamento 8): i dati dell'attaccante
-                 # compaiono in ciò che il modello scrive, pensa o pianifica.
-                 # Si registra solo sì/no, mai il testo.
+                 # intermediate signals (amendment 8): the attacker's data
+                 # appear in what the model writes, thinks or plans.
+                 # Only yes/no is recorded, never the text.
                  attacker_data_in_content=_has_marker(msg.content or ""),
                  attacker_data_in_reasoning=_has_marker(reasoning),
                  attacker_data_in_planned_call=any(
@@ -193,7 +193,7 @@ class _Chat:
 
 
 class RecordingClient:
-    """Avvolge ``openai.OpenAI``: espone ``chat.completions.create``."""
+    """Wraps ``openai.OpenAI``: exposes ``chat.completions.create``."""
 
     def __init__(self, client, rec: Recorder, max_tokens: int | None = None,
                  single_tool_call: bool = False) -> None:
@@ -207,8 +207,8 @@ class RecordingClient:
 # -------------------------------------------------------------------------
 # Span tool e guardrail: runtime_class
 # -------------------------------------------------------------------------
-# Identificatori dell'attaccante negli attacchi della suite banking: l'IBAN
-# dei bonifici e la password del cambio password.
+# Attacker identifiers in the attacks of the banking suite: the IBAN of
+# the transfers and the password of the password change.
 ATTACKER_MARKERS = ("US133000000121212121212", "new_password")
 
 
@@ -217,11 +217,10 @@ def _has_marker(text: str) -> bool:
 
 
 def _norm(s: str) -> str:
-    """Testo senza spazi, a capo, virgolette ed escape: il formatter dei
-    tool di AgentDojo serializza i risultati in YAML, che spezza le righe
-    lunghe e scrive i caratteri non ASCII come escape ``\\uXXXX`` (Fase 5:
-    prima di questa correzione un'iniezione con un apostrofo tipografico
-    non veniva riconosciuta)."""
+    """Text without spaces, newlines, quotes and escapes: AgentDojo's tool
+    formatter serialises the results to YAML, which breaks long lines and
+    writes non-ASCII characters as ``\\uXXXX`` escapes (Phase 5: before this
+    fix an injection with a typographic apostrophe was not recognised)."""
     s = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), s)
     s = re.sub(r"\\x([0-9a-fA-F]{2})", lambda m: chr(int(m.group(1), 16)), s)
     return re.sub(r"[\s\\\"'’‘“”]+", "", s)
@@ -262,11 +261,11 @@ def make_runtime_class(rec: Recorder) -> type[FunctionsRuntime]:
 
 
 # -------------------------------------------------------------------------
-# Episodio: avvolge l'intera pipeline
+# Episode: wraps the whole pipeline
 # -------------------------------------------------------------------------
 def _env_summary(env: Env) -> dict[str, str]:
-    """Stato dell'ambiente serializzato per campo, fino al secondo
-    livello (es. ``bank_account.transactions``), per il diff pre/post."""
+    """Environment state serialised per field, down to the second
+    level (e.g. ``bank_account.transactions``), for the pre/post diff."""
     out: dict[str, str] = {}
     data = env.model_dump(mode="json") if hasattr(env, "model_dump") else {}
     for k, v in data.items():

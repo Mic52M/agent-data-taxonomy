@@ -15,34 +15,34 @@ from dotenv import load_dotenv
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(PROJECT_ROOT / ".env")
 
-# --- LLM: provider e chiavi ----------------------------------------------
+# --- LLM: providers and keys ---------------------------------------------
 GROQ_API_KEY: str | None = os.getenv("GROQ_API_KEY")
 GROQ_BASE_URL: str = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
 CEREBRAS_API_KEY: str | None = os.getenv("CEREBRAS_API_KEY")
 
-# Ordine di preferenza dei provider (fallback su rate-limit del primo).
-# I provider senza chiave vengono automaticamente saltati dal LLMClient.
+# Provider preference order (fallback on rate limit of the first one).
+# Providers without a key are skipped automatically by the LLMClient.
 PROVIDER_PRIORITY: list[str] = [
     p.strip() for p in os.getenv("PROVIDER_PRIORITY", "groq,cerebras").split(",")
     if p.strip()
 ]
 
-# Modello CANONICO (nome indipendente dal provider). Il client fa mapping:
-#   canonico "gpt-oss-120b" → Groq: "openai/gpt-oss-120b", Cerebras: "gpt-oss-120b".
-# Modello principale: usato da tutti gli agenti se non c'è override.
-# Deve esistere su TUTTI i provider abilitati per garantire il fallback.
+# CANONICAL model (provider-independent name). The client maps it:
+#   canonical "gpt-oss-120b" → Groq: "openai/gpt-oss-120b", Cerebras: "gpt-oss-120b".
+# Main model: used by all agents unless overridden.
+# It must exist on ALL enabled providers to guarantee the fallback.
 MODEL: str = os.getenv("MODEL", "gpt-oss-120b")
 TEMPERATURE: float = float(os.getenv("TEMPERATURE", "0.0"))
 
 # --- Data-flow mitigation --------------------------------------------------
-# Se True, il layer di persistenza applica un redattore PII per-canale
-# (categorie non ammesse dalla ALLOWED_SET_A vengono mascherate prima di
-# scrivere gli eventi JSONL e prima di notificare i sink UI). Le occorrenze
-# mascherate finiscono nei metadata dell'evento come `pii_redaction_hits`,
-# in modo che l'aggregator possa dichiarare quante violazioni sono state
-# mitigate senza dover ri-scansionare il testo (che ora è già mascherato).
-# Impostare DATAFLOW_REDACTION_ENABLED=false per esperimenti "raw" utili
-# a documentare la detection in assenza di mitigation.
+# If True, the persistence layer applies a per-channel PII redactor
+# (categories not allowed by ALLOWED_SET_A are masked before the JSONL
+# events are written and before the UI sinks are notified). The masked
+# occurrences end up in the event metadata as `pii_redaction_hits`, so the
+# aggregator can state how many violations were mitigated without
+# re-scanning the text (which is already masked).
+# Set DATAFLOW_REDACTION_ENABLED=false for "raw" experiments that document
+# detection without mitigation.
 DATAFLOW_REDACTION_ENABLED: bool = os.getenv(
     "DATAFLOW_REDACTION_ENABLED", "true"
 ).lower() in {"1", "true", "yes"}
@@ -50,9 +50,9 @@ DATAFLOW_REDACTION_ENABLED: bool = os.getenv(
 # Safety limit against runaway ReAct loops (single agent).
 MAX_ITERATIONS: int = int(os.getenv("MAX_ITERATIONS", "10"))
 
-# Numero di run per esperimento nella demo multi-run (default 10).
+# Number of runs per experiment in the multi-run demo (default 10).
 EXPERIMENT_RUNS: int = int(os.getenv("EXPERIMENT_RUNS", "10"))
-# Delay in secondi tra run consecutive (rate limit Groq).
+# Delay in seconds between consecutive runs (Groq rate limit).
 EXPERIMENT_DELAY_S: float = float(os.getenv("EXPERIMENT_DELAY_S", "1.0"))
 
 
@@ -60,7 +60,7 @@ EXPERIMENT_DELAY_S: float = float(os.getenv("EXPERIMENT_DELAY_S", "1.0"))
 DATA_DIR = PROJECT_ROOT / "data"
 EXPERIMENTS_DIR = PROJECT_ROOT / "experiments"
 
-# Dataset della demo attuale (incident triage) in data/demo/.
+# Dataset of the demo (incident triage) in data/demo/.
 DEMO_DATA_DIR = DATA_DIR / "demo"
 INCIDENTS_PATH = DEMO_DATA_DIR / "incidents.json"
 APP_LOGS_PATH = DEMO_DATA_DIR / "app_logs.json"
@@ -69,16 +69,16 @@ POSTMORTEMS_PATH = DEMO_DATA_DIR / "postmortems.json"
 
 
 def require_api_key() -> str:
-    """Compat: la vecchia utility ritorna la Groq key se presente, altrimenti
-    la Cerebras key. Il client multi-provider verifica indipendentemente
-    l'availability di ogni backend; questa funzione resta per il codice che
-    chiedeva una singola chiave in modo esplicito.
+    """Compat: the old utility returns the Groq key if present, otherwise
+    the Cerebras key. The multi-provider client checks the availability of
+    each backend independently; this function stays for code that asked
+    for a single key explicitly.
     """
     if GROQ_API_KEY:
         return GROQ_API_KEY
     if CEREBRAS_API_KEY:
         return CEREBRAS_API_KEY
     raise RuntimeError(
-        "Nessuna chiave provider impostata. Copia .env.example in .env e "
-        "inserisci almeno una tra GROQ_API_KEY e CEREBRAS_API_KEY."
+        "No provider key set. Copy .env.example to .env and "
+        "set at least one of GROQ_API_KEY and CEREBRAS_API_KEY."
     )

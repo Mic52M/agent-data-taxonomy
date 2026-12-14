@@ -1,21 +1,21 @@
 """Comparative benchmark: old 8B (archived runs) vs new 27B (fresh runs).
 
-Non lancia niente sul vecchio backend (che è offline): riusa i dati
-persistiti in ``experiments/mcp/`` e li confronta con nuove esecuzioni
-sul backend corrente configurato in ``config.py``.
+It runs nothing on the old backend (which is offline): it reuses the
+data persisted in ``experiments/mcp/`` and compares them with new runs on
+the current backend configured in ``config.py``.
 
-Metriche riportate per ciascun modello:
-  - correctness  : recall / precision / F1 contro la ground truth
-  - efficiency   : n. iterazioni ReAct per run
-  - throughput   : durata media di una run (elapsed tool + wall clock)
-  - reasoning    : lunghezza totale del reasoning_content per run
+Metrics reported for each model:
+  - correctness  : recall / precision / F1 against the ground truth
+  - efficiency   : number of ReAct iterations per run
+  - throughput   : mean duration of a run (elapsed tool + wall clock)
+  - reasoning    : total length of the reasoning_content per run
 
-Le run del 27B vengono lanciate una alla volta, con log a schermo.
-Uso::
+The 27B runs are launched one at a time, with on-screen logging.
+Usage::
 
     python -m src.demo_mcp.benchmark_models --new-runs 3
 
-Il risultato viene stampato come tabella comparativa e salvato in
+The result is printed as a comparison table and saved to
 ``experiments/mcp/_benchmark_<ts>.json``.
 """
 from __future__ import annotations

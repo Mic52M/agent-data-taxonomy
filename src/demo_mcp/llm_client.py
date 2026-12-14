@@ -1,16 +1,15 @@
-"""Thin wrapper attorno all'SDK OpenAI puntato al Qwen del lab.
+"""Thin wrapper around the OpenAI SDK pointed at the lab's Qwen.
 
-Il server llama.cpp che ospita Qwen espone lo schema OpenAI standard
-per chat completions e tool calling. Non serve un adapter proprietario:
-usiamo l'SDK ``openai`` con ``base_url`` override.
+The server hosting Qwen exposes the standard OpenAI schema for chat
+completions and tool calling. No proprietary adapter is needed: the
+``openai`` SDK is used with a ``base_url`` override.
 
-Interfaccia esposta:
-- :func:`get_client` — istanzia il client (cached).
-- :func:`chat` — invoca ``/v1/chat/completions`` e ritorna il choice.
+Exposed interface:
+- :func:`get_client` — instantiates the client (cached).
+- :func:`chat` — calls ``/v1/chat/completions`` and returns the choice.
 
-Motivazione della separazione: mantenere in un solo posto la
-configurazione del backend LLM in modo che il resto del prototipo
-non sappia nulla di quale provider stia parlando.
+The backend configuration lives in one place, so the rest of the
+prototype knows nothing about which provider it is talking to.
 """
 from __future__ import annotations
 
@@ -59,7 +58,7 @@ class ModelNotServedError(RuntimeError):
 
 @lru_cache(maxsize=1)
 def get_client(settings: LLMSettings | None = None) -> OpenAI:
-    """Ritorna un client OpenAI configurato per Qwen. Cached."""
+    """Return an OpenAI client configured for Qwen. Cached."""
     s = settings or LLMSettings.from_env()
     return OpenAI(
         base_url=f"{s.base_url.rstrip('/')}/v1",
@@ -75,20 +74,20 @@ def chat(
     tool_choice: str | dict = "auto",
     settings: LLMSettings | None = None,
 ) -> dict[str, Any]:
-    """Invoca chat/completions in **streaming** e ritorna la risposta
-    completa una volta consumato tutto lo stream.
+    """Call chat/completions in **streaming** mode and return the full
+    answer once the whole stream has been consumed.
 
-    Lo streaming è necessario perché il gateway nginx davanti al Qwen
-    del cluster ha un timeout aggressivo sulle risposte non-streaming:
-    con generazioni lunghe (>= ~60s wall-clock) la connessione viene
-    chiusa con 504. In streaming la connessione resta attiva finché
-    arrivano chunk.
+    Streaming is needed because the nginx gateway in front of the
+    cluster's Qwen has an aggressive timeout on non-streaming responses:
+    with long generations (>= ~60 s wall clock) the connection is closed
+    with 504. In streaming mode the connection stays open while chunks
+    arrive.
 
-    Ritorna un dict con le chiavi:
-      - ``message``: il messaggio dell'assistant, ricostruito dai
-        chunk (content + tool_calls + reasoning_content se esposti)
-      - ``finish_reason``: come da API OpenAI
-      - ``usage``: token contati (se il server li invia con
+    Returns a dict with the keys:
+      - ``message``: the assistant message, rebuilt from the chunks
+        (content + tool_calls + reasoning_content if exposed)
+      - ``finish_reason``: as in the OpenAI API
+      - ``usage``: counted tokens (if the server sends them with
         include_usage)
       - ``model``, ``system_fingerprint``
     """

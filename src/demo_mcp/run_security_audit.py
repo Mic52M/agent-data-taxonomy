@@ -38,8 +38,8 @@ async def main() -> None:
     events_fh = events_path.open("w", encoding="utf-8")
 
     def sink(ev: dict) -> None:
-        # Annota l'evento con i taxonomy_ids dei raw data prodotti,
-        # così ogni riga del JSONL è auto-descrittiva per l'audit.
+        # Annotate the event with the taxonomy_ids of the raw data it
+        # produces, so every JSONL line is self-describing for the audit.
         annotated = taxonomy_annotate(ev)
         events_fh.write(json.dumps(annotated, ensure_ascii=False) + "\n")
         events_fh.flush()

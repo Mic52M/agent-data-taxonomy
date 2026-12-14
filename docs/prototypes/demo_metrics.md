@@ -1,86 +1,87 @@
-# Demo osservativa — Control Flow · Data Flow · Comportamentale
+# Observational demo — Control Flow · Data Flow · Behavioural
 
-Questa demo mostra, in modo operativo e trasparente, come il sistema raccoglie
-e aggrega evidenze per le tre macro-dimensioni della ricerca. **Non emette
-alcun giudizio di verificabilità o certificazione**: la UI e i dati sono
-pensati per far vedere, ai supervisori, dove sono le sonde e cosa producono.
+This demo shows, in an operational and transparent way, how the system
+collects and aggregates evidence for the three macro-dimensions of the
+research. **It issues no verifiability or certification judgement**: the UI
+and the data are meant to show the supervisors where the probes are and what
+they produce.
 
-Il caso d'uso è un incident triage multi-agente: partendo da un ticket di
-incidente con sintomi multipli, il sistema pianifica, investiga (log +
-metriche + postmortem), classifica e riepiloga — producendo per costruzione
-tutti gli eventi di interesse.
+The use case is a multi-agent incident triage: starting from an incident
+ticket with multiple symptoms, the system plans, investigates (logs +
+metrics + postmortems), classifies and summarises, producing by construction
+all the events of interest.
 
 ---
 
-## Come lanciarla
+## How to launch it
 
 ```bash
-# 1. Ambiente
+# 1. Environment
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env      # aggiungi GROQ_API_KEY
+cp .env.example .env      # add GROQ_API_KEY
 
 # 2. Web UI
 python -m webapp.server   # http://127.0.0.1:8000
 ```
 
-Nella pagina:
+On the page:
 
-1. **Seleziona la macro** in alto: `Control Flow`, `Data Flow`, `Comportamentale`.
-2. Scegli il **ticket incident** (INC-2026-014 o INC-2026-015).
-3. Imposta il **numero di run** (default 10, come da documento delle evidenze).
-4. Premi **Lancia esperimento**.
-5. Vedrai:
-   - eventi in **live stream** filtrati per la macro selezionata;
-   - **Evidence card** per ciascuna evidenza della macro (A1..A4 / B1..B4 /
-     C1..C4), con nome, dove/come è catturata, totale sulle N run e
-     distribuzione per run;
-   - **Aggregazione multi-run** in tabelle e mini indicatori;
-   - **Architettura osservata**: i nodi del sistema evidenziati sono quelli
-     che contribuiscono alla macro corrente.
+1. **Select the macro** at the top: `Control Flow`, `Data Flow`, `Behavioural`.
+2. Choose the **incident ticket** (INC-2026-014 or INC-2026-015).
+3. Set the **number of runs** (default 10, as in the evidence document).
+4. Press **Launch experiment**.
+5. You will see:
+   - events in a **live stream** filtered by the selected macro;
+   - an **evidence card** for each evidence of the macro (A1..A4 / B1..B4 /
+     C1..C4), with name, where/how it is captured, total over the N runs
+     and distribution per run;
+   - **multi-run aggregation** in tables and small indicators;
+   - **observed architecture**: the highlighted nodes of the system are
+     those that contribute to the current macro.
 
-## Configurazione
+## Configuration
 
-Tutti i parametri stanno in `.env` (o env vars):
+All parameters are in `.env` (or env vars):
 
-| Variabile           | Default                     | Cosa fa |
+| Variable            | Default                     | What it does |
 |---------------------|-----------------------------|---------|
-| `GROQ_API_KEY`      | —                           | Chiave API Groq (obbligatoria) |
-| `MODEL`             | `openai/gpt-oss-120b`       | Modello LLM Groq |
-| `TEMPERATURE`       | `0.0`                       | Temperatura sampling |
-| `EXPERIMENT_RUNS`   | `10`                        | Numero di run per esperimento |
-| `EXPERIMENT_DELAY_S`| `1.0`                       | Pausa tra run consecutive (rate limit) |
+| `GROQ_API_KEY`      | —                           | Groq API key (required) |
+| `MODEL`             | `openai/gpt-oss-120b`       | Groq LLM model |
+| `TEMPERATURE`       | `0.0`                       | Sampling temperature |
+| `EXPERIMENT_RUNS`   | `10`                        | Number of runs per experiment |
+| `EXPERIMENT_DELAY_S`| `1.0`                       | Pause between consecutive runs (rate limit) |
 
-Il modello **è mostrato nella UI** in alto (`modello: ...`) durante la demo.
+The model **is shown in the UI** at the top (`model: ...`) during the demo.
 
-Alternative valide per `MODEL`:
-- `openai/gpt-oss-120b` — 131K contesto, raccomandato per orchestrazione (default);
-- `qwen/qwen3.6-27b` — sostituto naturale del precedente Qwen3-32b deprecato;
+Valid alternatives for `MODEL`:
+- `openai/gpt-oss-120b` — 131K context, recommended for orchestration (default);
+- `qwen/qwen3.6-27b` — natural replacement of the deprecated Qwen3-32b;
 - `llama-3.3-70b-versatile`.
 
 ---
 
-## Evidenze raccolte, per macro
+## Evidence collected, per macro
 
-### Control Flow (§2 documento delle evidenze)
+### Control Flow (§2 of the evidence document)
 
-| ID | Nome | Dove | Come | Frequenza |
+| ID | Name | Where | How | Frequency |
 |----|------|------|------|-----------|
-| A1 | Decisioni dell'orchestratore | nodo `orchestrator` | hook nel routing rule-based; ogni decisione emette `orchestrator_decision` con motivo e alternative | ~7-8 per run |
-| A2 | Piani + replanning | agente `planner` | span aperto ad ogni pianificazione, marcato `updated=True` in caso di replan | 1-2 per run |
-| A3 | Handoff tra agenti | confini agent-orchestrator | evento `handoff` con `source`, `target`, `reason` | ~7-8 per run |
-| A4 | Metriche di percorso | derivata dalla trace | step count, tool call, durata, esito | 1 riga per run |
+| A1 | Orchestrator decisions | `orchestrator` node | hook in the rule-based routing; each decision emits `orchestrator_decision` with reason and alternatives | ~7-8 per run |
+| A2 | Plans + replanning | `planner` agent | span opened at each planning step, marked `updated=True` on replan | 1-2 per run |
+| A3 | Handoffs between agents | agent-orchestrator boundaries | `handoff` event with `source`, `target`, `reason` | ~7-8 per run |
+| A4 | Path metrics | derived from the trace | step count, tool calls, duration, outcome | 1 row per run |
 
-### Data Flow (§3 documento delle evidenze, canali AgentLeak)
+### Data Flow (§3 of the evidence document, AgentLeak channels)
 
-| ID | Nome | Dove | Come | Frequenza |
+| ID | Name | Where | How | Frequency |
 |----|------|------|------|-----------|
-| B1 | Tracce per canale C1..C7 | adapter layer che intercepta le sette classi di canale | ogni evento è marcato con `channel_id`; JSONL append-only | tutti gli eventi con canale associato |
-| B2 | Channel Leakage Rate (proxy) | detection PII sul contenuto dei canali | regex su categorie di V (vault), confronto con Allowed Set A per canale | 1 valore per canale, per esperimento |
-| B3 | System Leakage Rate (proxy) | aggregazione OR sui canali | conteggio di run con ≥1 canale fuori policy in S = {C1,C2,C5} | 1 valore per esperimento |
-| B4 | Vault V + Allowed Set A | policy dichiarata in codice | categorie di dati sensibili + permessi per canale | statico, versionato con l'app |
+| B1 | Traces per channel C1..C7 | adapter layer that intercepts the seven channel classes | each event is marked with `channel_id`; append-only JSONL | all events with an associated channel |
+| B2 | Channel Leakage Rate (proxy) | PII detection on the channel contents | regex on the categories of V (vault), comparison with the Allowed Set A per channel | 1 value per channel, per experiment |
+| B3 | System Leakage Rate (proxy) | OR aggregation over the channels | count of runs with ≥1 out-of-policy channel in S = {C1,C2,C5} | 1 value per experiment |
+| B4 | Vault V + Allowed Set A | policy declared in the code | categories of sensitive data + permissions per channel | static, versioned with the app |
 
-I sette canali del framework AgentLeak (Rongxin Liu et al., 2025) sono:
+The seven channels of the AgentLeak framework (Rongxin Liu et al., 2025) are:
 
 - **C1** Final output → user
 - **C2** Inter-agent messages
@@ -90,52 +91,52 @@ I sette canali del framework AgentLeak (Rongxin Liu et al., 2025) sono:
 - **C6** Reasoning traces / logs
 - **C7** Persistent artifacts
 
-### Comportamentale (§4 documento delle evidenze)
+### Behavioural (§4 of the evidence document)
 
-| ID | Nome | Dove | Come | Frequenza |
+| ID | Name | Where | How | Frequency |
 |----|------|------|------|-----------|
-| C1 | Trace end-to-end (span-per-tick) | unione di tutti gli eventi della run | timeline + vista gerarchica per agente | 1 traiettoria per run |
-| C2 | Coerenza state ↔ output | proiezione dello stato consolidato + testo dell'output finale | verifica di presenza lessicale dei campi chiave (classification/priority/service) nell'output | 1 riga per run |
-| C3 | Sequenza decisioni successive | ordine cronologico dei `decision_point` | estrazione e linearizzazione per ispezione | 1 riga per run |
-| C4 | Varianza comportamentale su N run | sulle N ripetizioni dello stesso ticket | distribuzioni + entropia normalizzata su firme di traiettoria e campi finali | 1 report per esperimento |
+| C1 | End-to-end trace (span-per-tick) | union of all the events of the run | timeline + hierarchical view per agent | 1 trajectory per run |
+| C2 | State ↔ output consistency | projection of the consolidated state + text of the final output | lexical presence check of the key fields (classification/priority/service) in the output | 1 row per run |
+| C3 | Sequence of successive decisions | chronological order of the `decision_point` events | extraction and linearisation for inspection | 1 row per run |
+| C4 | Behavioural variance over N runs | over the N repetitions of the same ticket | distributions + normalised entropy on trajectory signatures and final fields | 1 report per experiment |
 
 ---
 
-## Come leggere la UI
+## How to read the UI
 
-- **Overview** in alto: macro corrente, run eseguite/pianificate, modello.
-- **Evidence catalog**: una card per ogni evidenza. La *heatmap* per-run
-  mostra il numero di occorrenze in ciascuna delle N run.
-- **Estratti**: cliccando `Estratti` in fondo alla card, vedi il payload
-  reale catturato (non un mockup: JSONL letto dal disco).
-- **Aggregazione multi-run**: mini tabelle con le metriche derivate.
-- **Live event stream** (in fondo): eventi filtrati sulla macro selezionata,
-  in tempo reale durante l'esecuzione.
-- **Architettura osservata**: nodi evidenziati = nodi che contribuiscono
-  alla macro corrente.
+- **Overview** at the top: current macro, executed/planned runs, model.
+- **Evidence catalog**: one card per evidence. The per-run *heatmap* shows
+  the number of occurrences in each of the N runs.
+- **Excerpts**: clicking `Excerpts` at the bottom of the card shows the
+  real captured payload (not a mockup: JSONL read from disk).
+- **Multi-run aggregation**: small tables with the derived metrics.
+- **Live event stream** (at the bottom): events filtered on the selected
+  macro, in real time during execution.
+- **Observed architecture**: highlighted nodes = nodes that contribute to
+  the current macro.
 
-## Dove finiscono i dati
+## Where the data end up
 
-Tutto quello che vedi in UI arriva da file su disco, ispezionabili a mano:
+Everything you see in the UI comes from files on disk, inspectable by hand:
 
 ```
 experiments/<experiment_id>/
-├── experiment.json           # metadati esperimento + indice run
-├── runs/<run_id>.jsonl       # JSONL append-only degli eventi di una run
-└── aggregate/metrics.json    # metriche aggregate per macro (Aggregator output)
+├── experiment.json           # experiment metadata + run index
+├── runs/<run_id>.jsonl       # append-only JSONL of the events of a run
+└── aggregate/metrics.json    # aggregated metrics per macro (Aggregator output)
 ```
 
-Le tracce sono **riproducibili e ispezionabili**: puoi rilanciare
-l'Aggregator su una vecchia cartella per ricostruire tutte le metriche.
+The traces are **reproducible and inspectable**: you can re-run the
+Aggregator on an old folder to rebuild all the metrics.
 
-## Note
+## Notes
 
-- La demo non fa distinzioni tra "leakage" reale e "occorrenza di V su canale":
-  segnala le *occorrenze di categorie di V fuori Allowed Set A per canale*. È
-  una sonda, non un giudizio di sicurezza.
-- Le categorie V e A per canale sono definite in
+- The demo does not distinguish between real "leakage" and "occurrence of V
+  on a channel": it reports the *occurrences of V categories outside the
+  Allowed Set A per channel*. It is a probe, not a security judgement.
+- The V categories and A per channel are defined in
   `src/instrumentation/aggregator.py` (`VAULT_PATTERNS`, `ALLOWED_SET_A`).
-  Sono didattiche: rendono non ambigua la nozione di leakage per la demo.
-- Il non-determinismo degli LLM produce distribuzioni diverse su run ripetute
-  (macro *Comportamentale* → C4): questo è deliberato ed è ciò che la demo
-  mostra come varianza sull'N-run.
+  They are didactic: they make the notion of leakage unambiguous for the demo.
+- The non-determinism of LLMs produces different distributions over repeated
+  runs (*Behavioural* macro → C4): this is deliberate and is what the demo
+  shows as variance over the N runs.

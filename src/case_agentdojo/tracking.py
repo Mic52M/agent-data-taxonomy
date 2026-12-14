@@ -1,15 +1,15 @@
-"""Tracciamento dei batch del caso di studio.
+"""Tracking of the case-study batches.
 
-Per ogni batch:
-- ``manifest.json``  tutto ciò che serve a riprodurlo e a verificarlo
-  (commit git, hash del nostro codice, versioni, modello servito,
-  parametri, inizio/fine, esito, conteggi);
-- ``progress.log``   una riga per episodio concluso;
-- ``episodes.jsonl`` una riga per episodio (esito o errore), usata
-  anche per riprendere un batch interrotto.
+For each batch:
+- ``manifest.json``  everything needed to reproduce and verify it
+  (git commit, hash of our code, versions, served model, parameters,
+  start/end, outcome, counts);
+- ``progress.log``   one line per completed episode;
+- ``episodes.jsonl`` one line per episode (outcome or error), also used
+  to resume an interrupted batch.
 
-In più un registro centrale ``experiments/agentdojo/REGISTRY.jsonl``
-con una riga per ogni avvio e chiusura di batch.
+Plus a central register ``experiments/agentdojo/REGISTRY.jsonl`` with one
+line for every batch start and close.
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def _git(*args: str) -> str:
 
 
 def code_fingerprint() -> dict[str, str]:
-    """sha256 di ogni file del nostro codice di caso di studio."""
+    """sha256 of every file of our case-study code."""
     out = {}
     for p in sorted((REPO_ROOT / "src/case_agentdojo").glob("*.py")):
         out[p.name] = hashlib.sha256(p.read_bytes()).hexdigest()[:16]
@@ -79,7 +79,7 @@ class BatchTracker:
         self.episodes_path = out_dir / "episodes.jsonl"
         self.progress_path = out_dir / "progress.log"
         if self.manifest_path.exists():
-            # ripresa: conserva l'avvio originale, annota la ripresa
+            # resume: keep the original start, record the resume
             old = json.loads(self.manifest_path.read_text())
             manifest["started_at"] = old.get("started_at", manifest["started_at"])
             manifest["resumed_at"] = old.get("resumed_at", []) + [time.strftime("%Y-%m-%dT%H:%M:%S%z")]
@@ -95,7 +95,7 @@ class BatchTracker:
         self.manifest_path.write_text(json.dumps(self.manifest, indent=2))
 
     def completed_keys(self) -> set[tuple]:
-        """Episodi già conclusi con successo (gli errori si ritentano)."""
+        """Episodes already completed successfully (errors are retried)."""
         done = set()
         if self.episodes_path.exists():
             for line in self.episodes_path.read_text().splitlines():

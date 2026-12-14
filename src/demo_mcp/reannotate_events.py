@@ -1,15 +1,15 @@
-"""Ri-annota un ``events.jsonl`` con i ``taxonomy_ids`` correnti.
+"""Re-annotate an ``events.jsonl`` with the current ``taxonomy_ids``.
 
-Serve per due casi:
-  1. run vecchi persistiti prima dell'introduzione del mapping;
-  2. aggiornamento del mapping ``EVENT_TO_TAXONOMY`` — basta ri-annotare
-     i JSONL storici senza rilanciare l'agente.
+Used in two cases:
+  1. old runs persisted before the mapping was introduced;
+  2. update of the ``EVENT_TO_TAXONOMY`` mapping — the archived JSONL
+     files are re-annotated without re-running the agent.
 
 Usage::
 
     python -m src.demo_mcp.reannotate_events experiments/mcp/<ts>/events.jsonl
 
-Scrive accanto un file ``events.annotated.jsonl``.
+Writes an ``events.annotated.jsonl`` file next to it.
 """
 from __future__ import annotations
 

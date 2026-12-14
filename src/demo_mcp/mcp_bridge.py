@@ -1,21 +1,21 @@
-"""Ponte fra Model Context Protocol e OpenAI tool-calling schema.
+"""Bridge between the Model Context Protocol and the OpenAI tool-calling schema.
 
-L'agente parla in schema OpenAI (``tools=[{...}]`` e ``tool_calls``
-nelle risposte). I server MCP parlano lo schema MCP (tool con
-``inputSchema``, ``call_tool`` che ritorna una lista di ``Content``).
-Questo modulo fa la traduzione bidirezionale.
+The agent speaks the OpenAI schema (``tools=[{...}]`` and ``tool_calls``
+in the responses). MCP servers speak the MCP schema (tools with
+``inputSchema``, ``call_tool`` returning a list of ``Content``). This
+module translates in both directions.
 
-Componenti principali:
+Main components:
 
-- :class:`ManagedServer` — descrittore di un server MCP da lanciare
-  (nome logico + comando di avvio + argomenti). Nell'usarlo il chiamante
-  lo passa a :class:`MCPToolRegistry`.
-- :class:`MCPToolRegistry` — apre le connessioni con i server, esegue
-  il **discovery dinamico** dei tool, li rende disponibili nello schema
-  OpenAI e li invoca su richiesta.
+- :class:`ManagedServer` — descriptor of an MCP server to launch
+  (logical name + start command + arguments). The caller passes it to
+  :class:`MCPToolRegistry`.
+- :class:`MCPToolRegistry` — opens the connections with the servers,
+  performs the **dynamic discovery** of the tools, makes them available
+  in the OpenAI schema and invokes them on request.
 
-Il registry è async (i client MCP sono async): l'agent loop lo usa
-tramite ``async with``.
+The registry is async (MCP clients are async): the agent loop uses it
+through ``async with``.
 """
 from __future__ import annotations
 
@@ -29,18 +29,18 @@ from mcp.client.stdio import stdio_client
 
 
 # -------------------------------------------------------------------------
-# Descrittori di configurazione
+# Configuration descriptors
 # -------------------------------------------------------------------------
 @dataclass(frozen=True)
 class ManagedServer:
-    """Un server MCP da avviare via stdio.
+    """An MCP server to start over stdio.
 
     Args:
-      name: nome logico usato come prefisso per disambiguare i tool
-            (ci consente di collegarci a più server con lo stesso tool).
-      command: eseguibile del server (es. ``npx``, ``uvx``, ``python``).
-      args: argomenti (es. ``["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]``).
-      env: env vars extra passate al processo.
+      name: logical name used as a prefix to disambiguate the tools
+            (it allows connecting to several servers with the same tool).
+      command: server executable (e.g. ``npx``, ``uvx``, ``python``).
+      args: arguments (e.g. ``["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]``).
+      env: extra env vars passed to the process.
     """
     name: str
     command: str
@@ -53,18 +53,18 @@ class ManagedServer:
 # -------------------------------------------------------------------------
 @dataclass
 class DiscoveredTool:
-    """Un tool esposto da un server MCP dopo il discovery."""
+    """A tool exposed by an MCP server after discovery."""
     server_name: str
-    original_name: str          # nome nel server MCP (es. "read_file")
-    qualified_name: str         # nome usato lato LLM (es. "fs__read_file")
+    original_name: str          # name in the MCP server (e.g. "read_file")
+    qualified_name: str         # name used on the LLM side (e.g. "fs__read_file")
     description: str
     input_schema: dict[str, Any]
-    discovered_at_ms: int       # unix ms · quando è stato osservato
+    discovered_at_ms: int       # unix ms · when it was observed
 
 
 class MCPToolRegistry:
-    """Gestisce il ciclo di vita di più server MCP e traduce fra i due
-    schemi. Va usato come async context manager::
+    """Manage the lifecycle of several MCP servers and translate between
+    the two schemas. Use it as an async context manager::
 
         async with MCPToolRegistry([srv1, srv2]) as reg:
             openai_tools = reg.openai_tools()
@@ -93,7 +93,7 @@ class MCPToolRegistry:
 
     # -- setup ------------------------------------------------------------
     async def _connect(self, srv: ManagedServer) -> None:
-        """Apre il processo del server e la sessione MCP."""
+        """Open the server process and the MCP session."""
         assert self._stack is not None
         params = StdioServerParameters(
             command=srv.command, args=srv.args, env=srv.env,
@@ -108,15 +108,15 @@ class MCPToolRegistry:
         self._sessions[srv.name] = session
 
     async def _discover_all(self) -> None:
-        """Enumera i tool esposti da ogni server e li registra."""
+        """Enumerate the tools exposed by each server and register them."""
         now = int(time.time() * 1000)
         for srv_name, session in self._sessions.items():
             resp = await session.list_tools()
             for tool in resp.tools:
                 qname = f"{srv_name}__{tool.name}"
-                # Il nome del campo dipende dalla versione dell'SDK
-                # MCP Python: le versioni recenti usano snake_case
-                # (input_schema), quelle vecchie camelCase (inputSchema).
+                # The field name depends on the version of the MCP
+                # Python SDK: recent versions use snake_case
+                # (input_schema), older ones camelCase (inputSchema).
                 schema = (
                     getattr(tool, "input_schema", None)
                     or getattr(tool, "inputSchema", None)
@@ -133,17 +133,17 @@ class MCPToolRegistry:
 
     # -- introspection ----------------------------------------------------
     def tools(self) -> list[DiscoveredTool]:
-        """Lista dei tool scoperti (per instrumentation e paper stats)."""
+        """List of discovered tools (for instrumentation and paper stats)."""
         return list(self._tools.values())
 
     def server_names(self) -> list[str]:
         return list(self._sessions.keys())
 
     def openai_tools(self) -> list[dict[str, Any]]:
-        """I tool scoperti tradotti nello schema OpenAI function-calling.
+        """The discovered tools translated into the OpenAI function-calling schema.
 
-        Nome qualificato ``<server>__<tool>`` per non collidere quando
-        più server espongono un tool omonimo.
+        Qualified name ``<server>__<tool>`` to avoid collisions when
+        several servers expose a tool with the same name.
         """
         out: list[dict[str, Any]] = []
         for t in self._tools.values():
@@ -160,11 +160,11 @@ class MCPToolRegistry:
     # -- invocation -------------------------------------------------------
     async def invoke(self, qualified_name: str,
                      arguments: dict[str, Any]) -> dict[str, Any]:
-        """Invoca il tool ``qualified_name`` con ``arguments``.
+        """Invoke the tool ``qualified_name`` with ``arguments``.
 
-        Ritorna un dict con ``ok`` (bool), ``content`` (stringa
-        concatenata dei content ritornati dal server) e ``raw`` (i
-        content grezzi dell'MCP, utile per instrumentation).
+        Returns a dict with ``ok`` (bool), ``content`` (concatenated
+        string of the contents returned by the server) and ``raw`` (the
+        raw MCP contents, useful for instrumentation).
         """
         if qualified_name not in self._tools:
             return {"ok": False,
@@ -174,9 +174,9 @@ class MCPToolRegistry:
         session = self._sessions[t.server_name]
         result = await session.call_tool(t.original_name, arguments)
 
-        # MCP ritorna una lista di Content; li normalizziamo a testo per
-        # rimandarli al modello. L'oggetto raw resta a disposizione per
-        # l'instrumentation (che vorrà i tipi originali).
+        # MCP returns a list of Content; they are normalised to text to
+        # send them back to the model. The raw object stays available for
+        # the instrumentation (which wants the original types).
         text_parts: list[str] = []
         raw: list[dict[str, Any]] = []
         for c in result.content:

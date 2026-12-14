@@ -1,17 +1,17 @@
-"""Verifica connettività al backend Qwen e stampa i modelli esposti.
+"""Check connectivity to the Qwen backend and print the served models.
 
-Uso::
+Usage::
 
     python -m src.demo_mcp.check_qwen
 
-Fa tre cose in ordine:
-  1. DNS lookup dell'host del backend (per distinguere VPN giù da endpoint sbagliato).
-  2. Chiama ``GET /v1/models`` sul backend e stampa la lista dei modelli disponibili.
-  3. Confronta il default configurato (``QWEN_MODEL``) con quanto restituito e,
-     se il default non compare, suggerisce il candidato più simile.
+It does three things in order:
+  1. DNS lookup of the backend host (to tell a VPN that is down from a wrong endpoint).
+  2. Calls ``GET /v1/models`` on the backend and prints the list of available models.
+  3. Compares the configured default (``QWEN_MODEL``) with what is returned and,
+     if the default does not appear, suggests the closest candidate.
 
-Ritorna exit code 0 se tutto ok, 1 se DNS/rete giù, 2 se il default non
-è servito dal backend.
+Exit code 0 if all is fine, 1 if DNS/network is down, 2 if the default is
+not served by the backend.
 """
 from __future__ import annotations
 

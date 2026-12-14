@@ -1,9 +1,9 @@
 """Instrumentation layer.
 
-Cattura in modo trasparente le evidenze osservabili per le tre macro-dimensioni
-di ricerca (Control Flow, Data Flow, Comportamentale), come descritte nel
-documento "Sonde ed evidenze per le tre macro-dimensioni". Non emette alcun
-giudizio di verificabilità: solo raccolta, tipizzazione e aggregazione.
+Transparently captures the observable evidence for the three research
+macro-dimensions (Control Flow, Data Flow, Behavioural), as described in
+the document "Probes and evidence for the three macro-dimensions". It issues
+no verifiability judgement: only collection, typing and aggregation.
 """
 
 from .events import EventKind, MacroCategory, TraceEvent, ChannelId  # noqa: F401

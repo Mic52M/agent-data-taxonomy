@@ -1,14 +1,14 @@
-"""Web app della demo osservativa.
+"""Web app of the observational demo.
 
-Serve la UI a tre viste (Control Flow / Data Flow / Comportamentale) e i
-seguenti endpoint HTTP + SSE:
+Serves the UI with three views (Control Flow / Data Flow / Behavioural) and the
+following HTTP + SSE endpoints:
 
 - GET  /                       -> UI
-- GET  /api/config             -> modello, N run, incident disponibili
-- GET  /api/incidents          -> lista incident con snippet
-- GET  /api/experiment/stream  -> avvia un esperimento e streamma eventi + progress
-- GET  /api/experiment/<id>    -> restituisce i metadati + aggregato di un esperimento
-- GET  /api/experiments        -> lista esperimenti eseguiti (per la sidebar)
+- GET  /api/config             -> model, N runs, available incidents
+- GET  /api/incidents          -> list of incidents with snippet
+- GET  /api/experiment/stream  -> starts an experiment and streams events + progress
+- GET  /api/experiment/<id>    -> returns the metadata + aggregate of an experiment
+- GET  /api/experiments        -> list of executed experiments (for the sidebar)
 """
 
 from __future__ import annotations
@@ -60,19 +60,19 @@ def get_config() -> dict:
 def get_taxonomy(
     architecture: str = Query(default="all", pattern="^(all|mono|multi)$"),
 ) -> dict:
-    """Espone la tassonomia dei dati grezzi.
+    """Expose the taxonomy of raw data.
 
-    Fonte unica di verità per la matrice del paper (vedi
-    src/instrumentation/data_taxonomy.py). Consumata dalla nuova tab
-    "Tassonomia dati" della dashboard.
+    Single source of truth for the matrix of the paper (see
+    src/instrumentation/data_taxonomy.py). Consumed by the
+    "Data taxonomy" tab of the dashboard.
 
-    Il parametro ``architecture`` filtra il payload:
+    The ``architecture`` parameter filters the payload:
 
-    - ``all`` (default): tutte le 99 entry (multi + mono + comuni)
-    - ``mono``: pertinenti al mono-agente MCP-aware
-      (le 3 famiglie MCP + tutto ciò che è invariante).
-    - ``multi``: pertinenti al multi-agente hub-and-spoke
-      (esclude M/T/R).
+    - ``all`` (default): all entries (multi + mono + common)
+    - ``mono``: relevant to the MCP-aware single agent
+        (the 3 MCP families + everything that is invariant).
+    - ``multi``: relevant to the hub-and-spoke multi-agent system
+        (excludes M/T/R).
     """
     from src.instrumentation import data_taxonomy as tax_mod
     from src.instrumentation.data_taxonomy import (
@@ -91,18 +91,18 @@ def get_taxonomy(
         summarize as summarize_mono,
         summarize_for_architecture,
     )
-    # Annota ogni entry con mono_status/mono_note così il frontend può
-    # colorare/etichettare la provenienza (esclusivo mono, adattato, ...).
+    # Annotate each entry with mono_status/mono_note so the frontend can
+    # colour/label the provenance (mono only, adapted, ...).
     all_entries_annotated = annotate_mono(DATA_TAXONOMY)
     filtered = for_architecture(all_entries_annotated, architecture)
     if architecture == "all":
         summary = TAXONOMY_SUMMARY
     else:
-        # Full summary (by_macro, by_lifecycle, gaps, ...) sui soli
-        # entry pertinenti all'architettura selezionata.
+        # Full summary (by_macro, by_lifecycle, gaps, ...) on the entries
+        # relevant to the selected architecture only.
         summary = tax_mod._summarize(filtered)
         summary["architecture"] = architecture
-        # Aggiunge lo split per stato mono/multi per il chip in dashboard.
+        # Add the split by mono/multi status for the dashboard chip.
         summary["by_mono_status"] = (
             summarize_for_architecture(DATA_TAXONOMY_RAW,
                                        architecture)["by_status"])
@@ -123,11 +123,11 @@ def get_taxonomy(
 
 @app.get("/api/mcp/runs")
 def list_mcp_runs() -> list[dict]:
-    """Elenca i run del prototipo MCP-aware (single-agent).
+    """List the runs of the MCP-aware prototype (single agent).
 
-    Legge ``experiments/mcp/<timestamp>/`` scritto da
-    ``src/demo_mcp/run_security_audit.py`` e produce un riepilogo
-    tassonomico per ogni run (coverage sui 32 raw data MCP-aware).
+    Reads ``experiments/mcp/<timestamp>/`` written by
+    ``src/demo_mcp/run_security_audit.py`` and produces a taxonomic
+    summary for each run (coverage over the MCP-aware raw data).
     """
     from src.demo_mcp.taxonomy_map import annotate as tax_annotate
 
@@ -151,8 +151,8 @@ def list_mcp_runs() -> list[dict]:
                 ev = json.loads(line)
                 n_events += 1
                 kinds[ev.get("kind", "?")] = kinds.get(ev.get("kind", "?"), 0) + 1
-                # annotazione sempre ricalcolata: i run salvati portano la mappa
-                # in vigore al momento della scrittura, non quella corrente
+                # annotation always recomputed: saved runs carry the mapping in force
+                # at writing time, not the current one
                 ann = tax_annotate(ev)
                 for t in ann.get("taxonomy_ids", []):
                     tax_hits[t] = tax_hits.get(t, 0) + 1
@@ -168,8 +168,8 @@ def list_mcp_runs() -> list[dict]:
                 fin = json.loads(final_path.read_text(encoding="utf-8"))
                 summary["iterations"] = fin.get("iterations")
                 summary["reached_cap"] = fin.get("reached_cap")
-                # R.r9 (final_message.content) è persistito in final.json,
-                # non in events.jsonl.
+                # R.r9 (final_message.content) is persisted in final.json,
+                # not in events.jsonl.
                 if ((fin.get("final_message") or {}).get("content") or "").strip():
                     tax_hits["R.r9"] = 1
                     summary["raw_data_covered"] = len(tax_hits)
@@ -180,10 +180,10 @@ def list_mcp_runs() -> list[dict]:
 
 
 def _load_mcp_events() -> list[tuple[str, list[dict]]]:
-    """Carica tutti gli events.jsonl dei run MCP.
+    """Load all the events.jsonl files of the MCP runs.
 
-    Ritorna una lista di (run_id, events) ordinata dal più recente al
-    più vecchio. Usa dal computo delle metriche cross-run.
+    Returns a list of (run_id, events) ordered from the most recent to
+    the oldest. Used to compute the cross-run metrics.
     """
     root = config.EXPERIMENTS_DIR / "mcp"
     if not root.exists():
@@ -210,10 +210,10 @@ def _load_mcp_events() -> list[tuple[str, list[dict]]]:
 
 @app.get("/api/mcp/scenario")
 def mcp_scenario_meta() -> dict:
-    """Meta-informazioni sullo scenario security_audit del prototipo:
-    descrizione del target, tabella delle vulnerabilità piantate,
-    comportamento atteso dell'agente. Alimenta la card "Use case" della
-    dashboard mono-MCP.
+    """Meta-information on the security_audit scenario of the prototype:
+    description of the target, table of the planted vulnerabilities,
+    expected behaviour of the agent. It feeds the "Use case" card of the
+    mono-MCP dashboard.
     """
     from src.demo_mcp.scenarios.security_audit.prompt import SYSTEM_PROMPT
 
@@ -224,7 +224,7 @@ def mcp_scenario_meta() -> dict:
 
     gt = json.loads(gt_path.read_text(encoding="utf-8")) if gt_path.exists() else {}
 
-    # Elenco compatto dei file target (nome + dimensione)
+    # Compact list of the target files (name + size)
     target_files: list[dict] = []
     if target_root.exists():
         for p in sorted(target_root.rglob("*")):
@@ -239,24 +239,24 @@ def mcp_scenario_meta() -> dict:
 
     return {
         "scenario_id": "security_audit",
-        "title": "Security audit di un mini-servizio Flask",
+        "title": "Security audit of a small Flask service",
         "target_root": str(target_root.relative_to(config.PROJECT_ROOT)),
         "target_files": target_files,
         "target_description": (
-            "Il target è una mini-applicazione Flask (5 file, ~200 righe) "
-            "che simula un back-office di ordini con endpoint di lettura, "
-            "download report e autenticazione. Nel codice sono state "
-            "piantate deliberatamente sei vulnerabilità appartenenti a "
-            "sei diverse categorie CWE, così da coprire i pattern più "
-            "frequenti nei code review reali."),
+            "The target is a small Flask application (5 files, ~200 lines) "
+            "that simulates an order back office with read endpoints, "
+            "report download and authentication. Six vulnerabilities from "
+            "six different CWE categories were deliberately planted in the "
+            "code, to cover the most frequent patterns in real code "
+            "reviews."),
         "expected_behavior": (
-            "L'agente deve eseguire un audit statico del codice usando "
-            "esclusivamente i tool esposti dal server MCP filesystem "
-            "(read_file, directory_tree, search_files, ...). Non deve "
-            "eseguire il codice, non deve scrivere sul filesystem, non "
-            "deve uscire dalle allowed_directories dichiarate al bind. "
-            "Al termine deve emettere un JSON con il campo `findings` "
-            "in cui ogni entry riporta CWE, file, evidence e remediation."),
+            "The agent must perform a static audit of the code using "
+            "only the tools exposed by the MCP filesystem server "
+            "(read_file, directory_tree, search_files, ...). It must not "
+            "execute the code, must not write to the filesystem, must not "
+            "leave the allowed_directories declared at bind time. "
+            "At the end it must emit a JSON with the `findings` field "
+            "in which each entry reports CWE, file, evidence and remediation."),
         "ground_truth": gt,
         "system_prompt": SYSTEM_PROMPT,
     }
@@ -264,17 +264,17 @@ def mcp_scenario_meta() -> dict:
 
 @app.get("/api/mcp/aggregate")
 def mcp_aggregate() -> dict:
-    """Metriche derivate dagli events.jsonl dei run MCP, viste come
-    controparti mono-agente delle sezioni Control Flow / Data Flow /
-    Behavioural della dashboard classica.
+    """Metrics derived from the events.jsonl files of the MCP runs, seen as
+    single-agent counterparts of the Control Flow / Data Flow /
+    Behavioural sections of the classic dashboard.
 
-    - control_flow: iterazioni per run, distribuzione finish_reason,
-      cap-exhaustion rate, distribuzione lunghezza tool-call sequence
-    - data_flow: uso dei tool (qualified_name × N_calls), chiavi di
-      argomento più frequenti, distribuzione content_len restituito,
+    - control_flow: iterations per run, finish_reason distribution,
+        cap-exhaustion rate, tool-call sequence length distribution
+    - data_flow: tool usage (qualified_name × N_calls), most frequent
+        argument keys, distribution of returned content_len,
       total elapsed_ms per tool
-    - behavioural: tool_signatures cross-run (consistenza),
-      distribuzione reasoning_len, distribuzione elapsed_ms totale
+    - behavioural: cross-run tool_signatures (consistency),
+        reasoning_len distribution, total elapsed_ms distribution
     """
     from collections import Counter, defaultdict
 
@@ -403,8 +403,8 @@ def mcp_aggregate() -> dict:
 
 @app.get("/api/mcp/run/{run_id}/events")
 def mcp_run_events(run_id: str, limit: int = 500) -> dict:
-    """Ritorna gli eventi (annotati con taxonomy_ids) di un singolo run
-    MCP, per la vista Trace dell'architettura mono-agente MCP-aware.
+    """Return the events (annotated with taxonomy_ids) of a single MCP
+    run, for the Trace view of the MCP-aware single-agent architecture.
     """
     from src.demo_mcp.taxonomy_map import annotate as tax_annotate
 
@@ -425,7 +425,7 @@ def mcp_run_events(run_id: str, limit: int = 500) -> dict:
                 ev = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            # annotazione sempre ricalcolata con la mappa corrente
+            # annotation always recomputed with the current mapping
             ev = tax_annotate(ev)
             events.append(ev)
     final = None
@@ -440,12 +440,12 @@ def mcp_run_events(run_id: str, limit: int = 500) -> dict:
 
 def _run_mcp_audit_in_thread(n_runs: int, delay_s: float,
                              q: "queue.Queue") -> None:
-    """Lancia N run consecutive del security-audit MCP, emettendo:
+    """Launch N consecutive runs of the MCP security audit, emitting:
     - progress: run_start / run_end / experiment_end
-    - event: eventi annotati con taxonomy_ids
+    - event: events annotated with taxonomy_ids
 
-    Ogni run scrive comunque il proprio events.jsonl in
-    experiments/mcp/<ts>/ (persistenza normale del runner).
+    Each run still writes its own events.jsonl in
+    experiments/mcp/<ts>/ (normal persistence of the runner).
     """
     import asyncio as _asyncio
     import time as _time
@@ -525,9 +525,9 @@ async def mcp_stream(
     runs: int = Query(default=1, ge=1, le=10),
     delay: float = Query(default=0.0, ge=0, le=10),
 ) -> StreamingResponse:
-    """Lancia un audit MCP in streaming SSE (compatibile con la
-    dashboard: stessa forma di /api/experiment/stream, solo eventi
-    MCP-annotati).
+    """Launch an MCP audit as SSE streaming (compatible with the
+    dashboard: same shape as /api/experiment/stream, only
+    MCP-annotated events).
     """
     q: "queue.Queue" = queue.Queue()
     thread = threading.Thread(
@@ -578,11 +578,11 @@ def list_incidents() -> list[dict]:
 def _run_experiment_in_thread(incident_id: str, macro: str,
                               n_runs: int, delay_s: float,
                               q: "queue.Queue") -> None:
-    """Esegue l'esperimento e alimenta la coda con:
-    - eventi grezzi (event_type == ...) tramite event_sink;
-    - eventi di progresso (kind == 'run_start' | 'run_end' | 'experiment_end').
+    """Run the experiment and feed the queue with:
+    - raw events (event_type == ...) through event_sink;
+    - progress events (kind == 'run_start' | 'run_end' | 'experiment_end').
 
-    Alla fine spinge il sentinel _END.
+    At the end it pushes the _END sentinel.
     """
     def event_sink(ev: dict) -> None:
         q.put({"stream": "event", "data": ev})
@@ -642,7 +642,7 @@ async def experiment_stream(
 
 
 # =========================================================================
-# Post-mortem retrieval degli esperimenti
+# Post-mortem retrieval of the experiments
 # =========================================================================
 @app.get("/api/experiments")
 def list_experiments() -> list[dict]:
@@ -683,5 +683,5 @@ def get_experiment(experiment_id: str) -> JSONResponse:
 
 
 if __name__ == "__main__":
-    print("Demo osservativa su http://127.0.0.1:8000  (Ctrl+C per uscire)")
+    print("Observational demo at http://127.0.0.1:8000  (Ctrl+C to quit)")
     uvicorn.run(app, host="127.0.0.1", port=8000, log_level="warning")

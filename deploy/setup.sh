@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Setup one-shot per la VM SESAR Lab (Ubuntu).
-# Usage (sulla VM):
+# One-shot setup for the SESAR Lab VM (Ubuntu).
+# Usage (on the VM):
 #   sudo bash deploy/setup.sh
 #
-# Idempotente: rilanciabile per aggiornare configurazioni.
+# Idempotent: can be re-run to update the configuration.
 set -euo pipefail
 
 REPO_URL="https://github.com/Mic52M/agent-data-taxonomy.git"
@@ -14,26 +14,26 @@ NGINX_PORT=80
 
 log() { printf "\n\033[1;34m[setup]\033[0m %s\n" "$*"; }
 
-# --- 1. sistema
-log "aggiorno indice apt e installo pacchetti"
+# --- 1. system
+log "updating apt index and installing packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq python3-venv python3-pip nginx git curl
 
 # --- 2. clone / update repo
 if [ ! -d "$APP_DIR/.git" ]; then
-    log "clone repo in $APP_DIR"
+    log "cloning repo into $APP_DIR"
     mkdir -p "$APP_DIR"
     chown "$APP_USER:$APP_USER" "$APP_DIR"
     sudo -u "$APP_USER" git clone "$REPO_URL" "$APP_DIR"
 else
-    log "repo già presente, faccio pull"
+    log "repo already present, pulling"
     sudo -u "$APP_USER" git -C "$APP_DIR" fetch origin
     sudo -u "$APP_USER" git -C "$APP_DIR" reset --hard origin/main
 fi
 
 # --- 3. venv + deps
-log "creo/aggiorno venv"
+log "creating/updating venv"
 if [ ! -d "$APP_DIR/.venv" ]; then
     sudo -u "$APP_USER" python3 -m venv "$APP_DIR/.venv"
 fi
@@ -42,7 +42,7 @@ sudo -u "$APP_USER" "$APP_DIR/.venv/bin/pip" install --quiet -r "$APP_DIR/requir
 sudo -u "$APP_USER" "$APP_DIR/.venv/bin/pip" install --quiet uvicorn
 
 # --- 4. systemd service
-log "scrivo /etc/systemd/system/agentic-cert.service"
+log "writing /etc/systemd/system/agentic-cert.service"
 cat > /etc/systemd/system/agentic-cert.service <<EOF
 [Unit]
 Description=Agentic Certification Prototype · dashboard
@@ -63,7 +63,7 @@ WantedBy=multi-user.target
 EOF
 
 # --- 5. nginx reverse proxy
-log "configuro nginx reverse proxy porta $NGINX_PORT -> 127.0.0.1:$APP_PORT"
+log "configuring nginx reverse proxy port $NGINX_PORT -> 127.0.0.1:$APP_PORT"
 cat > /etc/nginx/sites-available/agentic-cert <<EOF
 server {
     listen $NGINX_PORT default_server;
@@ -88,8 +88,8 @@ ln -sf /etc/nginx/sites-available/agentic-cert /etc/nginx/sites-enabled/agentic-
 rm -f /etc/nginx/sites-enabled/default
 nginx -t
 
-# --- 6. avvio servizi
-log "abilito e avvio servizi"
+# --- 6. start services
+log "enabling and starting services"
 systemctl daemon-reload
 systemctl enable --now agentic-cert.service
 systemctl restart agentic-cert.service
@@ -98,8 +98,8 @@ systemctl restart nginx
 
 # --- 7. smoke test
 sleep 2
-log "smoke test locale"
+log "local smoke test"
 curl -sf -o /dev/null -w "app locale (127.0.0.1:$APP_PORT) · HTTP %{http_code}\n" "http://127.0.0.1:$APP_PORT/" || true
 curl -sf -o /dev/null -w "nginx locale (127.0.0.1:$NGINX_PORT) · HTTP %{http_code}\n" "http://127.0.0.1:$NGINX_PORT/" || true
 
-log "setup completato. Dashboard raggiungibile via VPN su http://172.20.28.40/"
+log "setup complete. Dashboard reachable via VPN at http://172.20.28.40/"

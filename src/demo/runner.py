@@ -1,15 +1,15 @@
-"""Multi-run runner per la demo osservativa.
+"""Multi-run runner for the observational demo.
 
-Esegue N run indipendenti dello stesso ticket incident, ciascuna con:
-- il proprio run_id;
-- il proprio file JSONL di eventi;
-- gli stessi metadati di esperimento (experiment_id condiviso).
+Runs N independent runs of the same incident ticket, each with:
+- its own run_id;
+- its own JSONL event file;
+- the same experiment metadata (shared experiment_id).
 
-Al termine del batch invoca l'Aggregator per produrre le metriche per macro
-e le salva come metrics.json dentro la cartella dell'esperimento.
+At the end of the batch it calls the Aggregator to produce the per-macro
+metrics and saves them as metrics.json inside the experiment folder.
 
-Il runner accetta un event_sink opzionale: una callback che riceve ogni evento
-in tempo reale (usata dalla web UI per lo streaming SSE).
+The runner accepts an optional event_sink: a callback that receives every
+event in real time (used by the web UI for SSE streaming).
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ from .tools import read_incident
 def load_incident_input(incident_id: str) -> dict[str, str]:
     inc = read_incident(incident_id)
     if inc.get("error"):
-        raise ValueError(f"incident non trovato: {incident_id}")
+        raise ValueError(f"incident not found: {incident_id}")
     return {"incident_id": incident_id,
             "user_message": inc.get("user_message", "")}
 
@@ -48,14 +48,14 @@ def run_experiment(
     event_sink: Callable[[dict], None] | None = None,
     progress_sink: Callable[[dict], None] | None = None,
 ) -> dict[str, Any]:
-    """Esegue N run dello stesso incident e ritorna il payload aggregato.
+    """Run N runs of the same incident and return the aggregated payload.
 
     Args:
-        incident_id: id del ticket (es. "INC-2026-014").
-        macro_focus: macro selezionata dall'utente ("control_flow" | "data_flow" | "behavioral").
-        n_runs: numero di run da eseguire (default da .env / EXPERIMENT_RUNS).
-        delay_s: pausa tra run consecutive (default EXPERIMENT_DELAY_S).
-        event_sink: callback(evento_dict) per streaming live all'UI.
+        incident_id: ticket id (e.g. "INC-2026-014").
+        macro_focus: macro selected by the user ("control_flow" | "data_flow" | "behavioral").
+        n_runs: number of runs to execute (default from .env / EXPERIMENT_RUNS).
+        delay_s: pause between consecutive runs (default EXPERIMENT_DELAY_S).
+        event_sink: callback(event_dict) for live streaming to the UI.
         progress_sink: callback({"kind": "run_start"|"run_end"|"experiment_end", ...}).
     """
     n_runs = n_runs if n_runs is not None else config.EXPERIMENT_RUNS
@@ -78,10 +78,10 @@ def run_experiment(
 
     llm = LLMClient()
 
-    # Mitigation lato adapter (data-minimization su C1..C7). Se abilitata,
-    # il redattore maschera in-place le categorie di PII non ammesse dalla
-    # policy dichiarata prima che l'evento venga persistito o notificato
-    # ai sink UI (ciclo detect→mitigate→re-verify).
+    # Adapter-side mitigation (data minimisation on C1..C7). When enabled,
+    # the redactor masks in place the PII categories not allowed by the
+    # declared policy before the event is persisted or notified to the UI
+    # sinks (detect→mitigate→re-verify cycle).
     redactor = PIIRedactor() if config.DATAFLOW_REDACTION_ENABLED else None
 
     for i in range(1, n_runs + 1):
@@ -91,7 +91,7 @@ def run_experiment(
                                      redactor=redactor)
         recorder = Recorder(event_store)
 
-        # meta iniziale della run
+        # initial run metadata
         recorder.run_metadata("runner", {
             "run_index": i,
             "incident_id": incident_id,
@@ -100,8 +100,8 @@ def run_experiment(
             "temperature": config.TEMPERATURE,
             "summary": f"run {i}/{n_runs} · {incident_id} · {macro_focus}",
         })
-        # Workflow Span di apertura (allineamento AgentOps 2024: contenitore
-        # di alto livello che raggruppa tutte le sotto-attività della run).
+        # Opening Workflow Span (aligned with AgentOps 2024: high-level
+        # container that groups all the sub-activities of the run).
         recorder.workflow_span("runner", "start",
                                workflow_name="incident_triage",
                                meta={"incident_id": incident_id,
@@ -134,8 +134,8 @@ def run_experiment(
             session.end_run(run, ok=False, error=str(exc),
                             total_events=event_store.count)
 
-        # Workflow Span di chiusura (companion dell'apertura). Emesso sempre,
-        # anche in caso di eccezione, per garantire la chiusura del contenitore.
+        # Closing Workflow Span (companion of the opening one). Always
+        # emitted, even on exception, to guarantee the container is closed.
         recorder.workflow_span("runner", "end",
                                workflow_name="incident_triage",
                                meta={"incident_id": incident_id,
@@ -152,10 +152,10 @@ def run_experiment(
         if i < n_runs and delay_s > 0:
             time.sleep(delay_s)
 
-    # Aggregazione a fine batch. Passiamo la topologia/regole DICHIARATE così
-    # l'aggregator può calcolare le metriche di conformance (coverage delle
-    # regole di routing, conformità del grafo di handoff, dead branches),
-    # e la policy dichiarata per la triade C2 (coherent/acceptable/unacceptable).
+    # Aggregation at the end of the batch. We pass the DECLARED topology and
+    # rules so the aggregator can compute the conformance metrics (coverage
+    # of the routing rules, conformance of the handoff graph, dead branches),
+    # and the declared policy for the C2 triad (coherent/acceptable/unacceptable).
     from .behavioural_policy import (
         C3_CLASSIFICATION_TO_PM_TAGS,
         C3_SYMPTOM_TO_CLASSIFICATION,

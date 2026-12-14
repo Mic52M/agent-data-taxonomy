@@ -1,7 +1,7 @@
-"""Grafo LangGraph per l'incident triage multi-agente.
+"""LangGraph graph for the multi-agent incident triage.
 
-Topologia hub-and-spoke: l'orchestratore è l'unico router, tutti gli agenti
-tornano a lui. La routing è deterministica e rule-based (orchestrator.py).
+Hub-and-spoke topology: the orchestrator is the only router, all agents
+return to it. Routing is deterministic and rule-based (orchestrator.py).
 """
 
 from __future__ import annotations

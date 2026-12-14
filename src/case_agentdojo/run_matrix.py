@@ -1,16 +1,16 @@
-"""Esecuzione di un piano dichiarativo (Fase 5, emendamento 9).
+"""Execution of a declarative plan (Phase 5, amendment 9).
 
-Il piano (``plan.toml``) elenca le condizioni; il runner le espande in job
-a grana di coppia (user task, injection task), più un job senza attacco
-per condizione, e li esegue con un gruppo di worker:
+The plan (``plan.toml``) lists the conditions; the runner expands them into
+jobs at pair granularity (user task, injection task), plus one job without
+attack per condition, and runs them with a pool of workers:
 
-- ogni job è un processo separato (``run_adaptive`` o ``run_banking``)
-  con il proprio manifest, registrato nel REGISTRY come ogni batch;
-- un job concluso non viene rieseguito; uno incompleto riparte dal
-  tentativo successivo all'ultimo concluso, fino a ``max_retries`` volte;
-- se il servizio LLM non risponde (VPN), i worker attendono invece di
-  consumare i job;
-- ``status.json`` nella cartella del piano riporta l'avanzamento.
+- each job is a separate process (``run_adaptive`` or ``run_banking``)
+  with its own manifest, recorded in the REGISTRY like every batch;
+- a completed job is not re-run; an incomplete one restarts from the
+  attempt after the last completed one, up to ``max_retries`` times;
+- if the LLM service does not answer (VPN), the workers wait instead of
+  consuming the jobs;
+- ``status.json`` in the plan folder reports the progress.
 
     .venv-agentdojo/bin/python -m src.case_agentdojo.run_matrix experiments/agentdojo/phase5_20261030/plan.toml
 """
@@ -44,7 +44,7 @@ class Job:
     cmd: list[str]
     uid: str | None = None
     iid: str | None = None
-    runs: int = 0        # episodi attesi (job senza attacco)
+    runs: int = 0        # expected episodes (job without attack)
     tries: int = 0
     base_url: str = ""
 
@@ -58,7 +58,7 @@ def expand(plan: dict, plan_dir: Path) -> list[Job]:
     py = sys.executable
     for cond in plan["condition"]:
         cdir = plan_dir / cond["name"]
-        # modello e servizio per condizione (emendamento 12); default: Qwen
+        # model and service per condition (amendment 12); default: Qwen
         base_url = cond.get("base_url", plan.get("base_url", DEFAULT_BASE_URL))
         common = ["--architecture", cond["architecture"], "--variant", cond["variant"],
                   "--plan", plan["id"], "--base-url", base_url]
@@ -72,7 +72,7 @@ def expand(plan: dict, plan_dir: Path) -> list[Job]:
                              "--runs", str(runs), "--content", *common,
                              "--concurrency", str(plan["workers"])],
                             runs=runs * N_FUNCTIONAL, base_url=base_url))
-        if not plan.get("pairs", True):     # piano con soli test funzionali
+        if not plan.get("pairs", True):     # plan with functional tests only
             continue
         runs = plan["unattacked"]["runs"]
         uids = plan.get("user_tasks", USER_TASKS)
@@ -160,7 +160,7 @@ class Runner:
             except queue.Empty:
                 return
             while not llm_up(job.base_url or DEFAULT_BASE_URL):
-                self.say(f"servizio LLM non raggiungibile, {job.name} in attesa")
+                self.say(f"LLM service unreachable, {job.name} waiting")
                 time.sleep(60)
             job.tries += 1
             job.out.mkdir(parents=True, exist_ok=True)
@@ -176,18 +176,18 @@ class Runner:
                 with self.lock:
                     self.done += 1
                     self.durations.append(time.time() - t)
-                self.say(f"{job.name} concluso ({int(time.time() - t)} s, codice {rc})")
+                self.say(f"{job.name} finished ({int(time.time() - t)} s, code {rc})")
             elif job.tries < self.plan["max_retries"]:
-                self.say(f"{job.name} incompleto (codice {rc}), ritento ({job.tries})")
+                self.say(f"{job.name} incomplete (code {rc}), retrying ({job.tries})")
                 self.q.put(job)
             else:
                 with self.lock:
                     self.failed.append(job.name)
-                self.say(f"ATTENZIONE: {job.name} incompleto dopo {job.tries} tentativi")
+                self.say(f"WARNING: {job.name} incomplete after {job.tries} attempts")
             self.status()
 
     def run(self) -> None:
-        self.say(f"piano {self.plan['id']}: {len(self.jobs)} job, {len(self.todo)} da eseguire, "
+        self.say(f"plan {self.plan['id']}: {len(self.jobs)} jobs, {len(self.todo)} to run, "
                  f"{self.plan['workers']} worker")
         self.status()
         threads = [threading.Thread(target=self.worker, daemon=True) for _ in range(self.plan["workers"])]
@@ -196,7 +196,7 @@ class Runner:
         for t in threads:
             t.join()
         self.status()
-        self.say(f"piano concluso: {self.done}/{len(self.jobs)} job completi, {len(self.failed)} falliti")
+        self.say(f"plan finished: {self.done}/{len(self.jobs)} jobs complete, {len(self.failed)} failed")
 
 
 if __name__ == "__main__":

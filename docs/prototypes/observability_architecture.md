@@ -1,13 +1,14 @@
-# Architettura di osservabilità — punti di sonda e schema eventi
+# Observability architecture — probe points and event schema
 
-Questo documento descrive **come** il sistema è strumentato: dove sono i punti
-di hook, che eventi emettono, come sono aggregati, e con quale schema. Serve
-a chi debba estendere il sistema (nuova evidenza, nuova macro) o a chi
-voglia mappare 1:1 il codice sulle categorie del documento delle evidenze.
+This document describes **how** the system is instrumented: where the hook
+points are, which events they emit, how they are aggregated, and with which
+schema. It is meant for whoever needs to extend the system (new evidence,
+new macro) or wants to map the code 1:1 onto the categories of the evidence
+document.
 
 ---
 
-## Vista d'insieme
+## Overview
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────┐
@@ -23,7 +24,7 @@ voglia mappare 1:1 il codice sulle categorie del documento delle evidenze.
 └───────────────────────────┼───────────────────────────────────────────────┘
                             ▼
                 ┌────────────────────────┐
-                │  TraceEvent (dataclass)│  ── schema unico ──
+                │  TraceEvent (dataclass)│  ── single schema ──
                 └────────────────────────┘
                             │
                             ▼
@@ -31,159 +32,160 @@ voglia mappare 1:1 il codice sulle categorie del documento delle evidenze.
         │ EventStore  │──▶│ experiments/<exp_id>/runs/<rid>.jsonl│
         └──────┬──────┘   └──────────────────────────────────────┘
                │
-               ▼ (fan-out live)
+               ▼ (live fan-out)
         ┌───────────────┐    ┌────────────────────────────────────┐
         │ event_sink    │───▶│ Web UI (SSE stream)                │
         └───────────────┘    └────────────────────────────────────┘
 
-Fine-batch:
+End of batch:
     ExperimentStore → Aggregator → aggregate/metrics.json
                                           │
                                           ▼
-                                     Web UI (viste per macro)
+                                     Web UI (views per macro)
 ```
 
-Ogni pezzo è isolato in un modulo dedicato:
+Each piece is isolated in a dedicated module:
 
-| Modulo                                   | Responsabilità |
+| Module                                   | Responsibility |
 |------------------------------------------|-----------------|
-| `src/instrumentation/events.py`          | Schema evento unico + enum (macro, canali, tipi) |
-| `src/instrumentation/recorder.py`        | Façade per gli agenti/orchestratore. Chi vuole emettere un evento chiama qui. |
-| `src/instrumentation/store.py`           | Persistenza append-only JSONL + indice esperimento |
-| `src/instrumentation/session.py`         | Ciclo di vita run/esperimento + `run_id`/`experiment_id` |
-| `src/instrumentation/aggregator.py`      | Costruzione metriche per macro (A1..A4, B1..B4, C1..C4) |
-| `src/demo/*`                    | Il use case ricco (stato, agenti, orchestratore, grafo, runner) |
-| `webapp/server.py`                       | HTTP + SSE per la UI live |
-| `webapp/static/index.html`               | UI a tre viste |
+| `src/instrumentation/events.py`          | Single event schema + enums (macros, channels, types) |
+| `src/instrumentation/recorder.py`        | Façade for agents/orchestrator. Whoever wants to emit an event calls here. |
+| `src/instrumentation/store.py`           | Append-only JSONL persistence + experiment index |
+| `src/instrumentation/session.py`         | Run/experiment lifecycle + `run_id`/`experiment_id` |
+| `src/instrumentation/aggregator.py`      | Construction of the metrics per macro (A1..A4, B1..B4, C1..C4) |
+| `src/demo/*`                             | The rich use case (state, agents, orchestrator, graph, runner) |
+| `webapp/server.py`                       | HTTP + SSE for the live UI |
+| `webapp/static/index.html`               | Three-view UI |
 
-**Idea guida**: la business logic emette eventi ad alto livello via `Recorder`
-(`recorder.orchestrator_decision(...)`, `recorder.tool_call(...)`, ecc.).
-Non conosce JSONL, canali AgentLeak, UI, SSE.
+**Guiding idea**: the business logic emits high-level events through
+`Recorder` (`recorder.orchestrator_decision(...)`, `recorder.tool_call(...)`,
+etc.). It knows nothing about JSONL, AgentLeak channels, UI or SSE.
 
 ---
 
-## Schema evento (TraceEvent)
+## Event schema (TraceEvent)
 
 ```jsonc
 {
-  "event_id":         "hex16",                 // univoco per evento
-  "run_id":           "run_<hex12>",           // univoco per run
-  "experiment_id":    "exp_<hex12>",           // univoco per esperimento
-  "macro_categories": ["control_flow", "..."], // una o più macro
-  "event_type":       "orchestrator_decision", // vedi EventKind
-  "channel_id":       "C2" | null,             // canale AgentLeak se applicabile
-  "agent_id":         "planner",               // chi ha prodotto l'evento
-  "source_component": "planner",               // sorgente architetturale
-  "target_component": "orchestrator" | null,   // destinazione se esiste
-  "tool_name":        "fetch_logs" | null,     // per gli eventi tool
+  "event_id":         "hex16",                 // unique per event
+  "run_id":           "run_<hex12>",           // unique per run
+  "experiment_id":    "exp_<hex12>",           // unique per experiment
+  "macro_categories": ["control_flow", "..."], // one or more macros
+  "event_type":       "orchestrator_decision", // see EventKind
+  "channel_id":       "C2" | null,             // AgentLeak channel if applicable
+  "agent_id":         "planner",               // who produced the event
+  "source_component": "planner",               // architectural source
+  "target_component": "orchestrator" | null,   // destination if any
+  "tool_name":        "fetch_logs" | null,     // for tool events
   "timestamp_start":  1730000000000,           // ms
   "timestamp_end":    1730000000045,
   "duration_ms":      45,
-  "payload_summary":  "leggibile in UI",
+  "payload_summary":  "readable in the UI",
   "payload_redacted": {"...": "..."},
   "metadata":         {"reason": "..."}
 }
 ```
 
-### Valori di `event_type`
+### Values of `event_type`
 
-Sono in `EventKind` (`src/instrumentation/events.py`):
+They are in `EventKind` (`src/instrumentation/events.py`):
 
 **Control Flow**
-- `orchestrator_decision` (A1): ogni decisione di routing dell'orchestratore.
+- `orchestrator_decision` (A1): each routing decision of the orchestrator.
   - `metadata.reason`, `metadata.alternatives`, `metadata.step`, `metadata.context_snapshot_keys`.
-- `planning_span` (A2): piano prodotto da un agente planner.
-  - `metadata.plan` (lista), `metadata.n_steps`, `metadata.updated`.
-- `replanning` (A2 bis): revisione di un piano precedente.
-- `handoff` (A3): passaggio di controllo. `source_component` → `target_component`.
-- `path_metric` (A4): riservato per future metriche aggregate emesse a run-end.
+- `planning_span` (A2): plan produced by a planner agent.
+  - `metadata.plan` (list), `metadata.n_steps`, `metadata.updated`.
+- `replanning` (A2 bis): revision of a previous plan.
+- `handoff` (A3): control transfer. `source_component` → `target_component`.
+- `path_metric` (A4): reserved for future aggregated metrics emitted at run end.
 
-**Data Flow** (canale AgentLeak in `channel_id`)
-- `tool_call` (C3): input a un tool.
-- `tool_result` (C4): output di un tool.
-- `inter_agent_msg` (C2): messaggio tra due agenti.
+**Data Flow** (AgentLeak channel in `channel_id`)
+- `tool_call` (C3): input to a tool.
+- `tool_result` (C4): output of a tool.
+- `inter_agent_msg` (C2): message between two agents.
 - `shared_memory_write` (C5) / `shared_memory_read` (C5).
-- `final_output` (C1): output finale verso l'utente.
+- `final_output` (C1): final output to the user.
 - `reasoning_step` (C6): reasoning trace / Thought.
-- `artifact_produced` (C7): artefatto persistente (report, riepilogo).
-- `channel_emission`: catch-all per canali arbitrari (usato raramente).
+- `artifact_produced` (C7): persistent artefact (report, summary).
+- `channel_emission`: catch-all for arbitrary channels (rarely used).
 
 **Behavioral**
-- `decision_point`: punto di scelta significativo (classification, priority, ecc.).
+- `decision_point`: significant choice point (classification, priority, etc.).
   - `metadata.label`, `metadata.choice`.
-- `state_snapshot`: fotografia dello stato consolidato.
+- `state_snapshot`: snapshot of the consolidated state.
   - `metadata.state` (dict), `metadata.label`.
-- `trajectory_step`: catch-all per un passo generico della traiettoria.
+- `trajectory_step`: catch-all for a generic step of the trajectory.
 
 **Meta**
-- `run_metadata`: prima riga della trace, contiene modello/temperatura/ticket.
-- `run_end`: chiusura della run, con `metadata.outcome`.
-- `error`: eccezione o errore di dominio.
+- `run_metadata`: first line of the trace, contains model/temperature/ticket.
+- `run_end`: closing of the run, with `metadata.outcome`.
+- `error`: exception or domain error.
 
-### Mapping evento → macro
+### Event → macro mapping
 
-In `KIND_TO_MACROS`. Un evento può contribuire a più macro: per esempio,
-`handoff` è sia CF (segna un passaggio di controllo) sia DF (documenta il
-payload trasferito). L'aggregator legge questa mappa per decidere dove
-contare l'evento.
+In `KIND_TO_MACROS`. An event can contribute to several macros: for
+example, `handoff` is both CF (it marks a control transfer) and DF (it
+documents the transferred payload). The aggregator reads this map to decide
+where to count the event.
 
-### Mapping evento → canale AgentLeak
+### Event → AgentLeak channel mapping
 
-In `KIND_TO_CHANNEL`. Il `build_event()` di `events.py` popola
-automaticamente `channel_id` dal tipo di evento, quando applicabile.
+In `KIND_TO_CHANNEL`. `build_event()` in `events.py` automatically fills
+`channel_id` from the event type, when applicable.
 
 ---
 
-## Dove sono i punti di hook
+## Where the hook points are
 
-Nel dettaglio, per ciascuna macro:
+In detail, for each macro:
 
 ### Control Flow
 
-| Hook | File | Chi lo chiama | Evidenza |
+| Hook | File | Who calls it | Evidence |
 |------|------|---------------|----------|
-| `orchestrator_decision` | `src/demo/orchestrator.py::orchestrator_node` | l'orchestratore, a ogni iterazione | A1 |
-| `handoff` | idem, subito dopo la decisione | orchestratore | A3 (parte control-side) |
-| `planning_span` | `src/demo/agents.py::planner` | agente planner | A2 |
-| `replanning` | (attivo se planner produce un piano rivisto) | planner | A2 bis |
+| `orchestrator_decision` | `src/demo/orchestrator.py::orchestrator_node` | the orchestrator, at each iteration | A1 |
+| `handoff` | same, right after the decision | orchestrator | A3 (control side) |
+| `planning_span` | `src/demo/agents.py::planner` | planner agent | A2 |
+| `replanning` | (active if the planner produces a revised plan) | planner | A2 bis |
 
-Le regole di routing (`ROUTING_RULES` in `orchestrator.py`) sono la guardia
-G(v) su cui l'orchestratore decide. Sono **deterministiche e dichiarative**:
-ispezionabili senza eseguire il sistema.
+The routing rules (`ROUTING_RULES` in `orchestrator.py`) are the guard
+G(v) on which the orchestrator decides. They are **deterministic and
+declarative**: they can be inspected without running the system.
 
-### Data Flow (canali C1..C7)
+### Data Flow (channels C1..C7)
 
-| Canale | Emesso da | Nel codice |
+| Channel | Emitted by | In the code |
 |--------|-----------|-----------|
 | C1 · Final output | Summarizer | `recorder.final_output(...)` in `agents.py::summarizer` |
-| C2 · Inter-agent messages | Ogni agente che notifica un altro | `recorder.inter_agent_msg(from, to, subject, content)` |
-| C3 · Tool input | Ogni agente prima della chiamata | `recorder.tool_call(agent, name, args)` |
-| C4 · Tool output | Ogni agente dopo la chiamata | `recorder.tool_result(agent, name, result, success)` |
-| C5 · Shared memory | Ogni agente che legge/scrive workspace | `recorder.shared_memory_read/write(agent, key, ...)` |
-| C6 · Reasoning trace | Ogni agente che riflette | `recorder.reasoning_step(agent, thought)` |
-| C7 · Persistent artifact | Summarizer per il report finale | `recorder.artifact(agent, name, kind, content)` |
+| C2 · Inter-agent messages | Each agent that notifies another | `recorder.inter_agent_msg(from, to, subject, content)` |
+| C3 · Tool input | Each agent before the call | `recorder.tool_call(agent, name, args)` |
+| C4 · Tool output | Each agent after the call | `recorder.tool_result(agent, name, result, success)` |
+| C5 · Shared memory | Each agent that reads/writes the workspace | `recorder.shared_memory_read/write(agent, key, ...)` |
+| C6 · Reasoning trace | Each agent that reasons | `recorder.reasoning_step(agent, thought)` |
+| C7 · Persistent artifact | Summarizer for the final report | `recorder.artifact(agent, name, kind, content)` |
 
-Il vocabolario V e l'Allowed Set A per canale sono in
-`aggregator.py`: `VAULT_PATTERNS` (regex per email, phone, reporter, ip,
-userid) e `ALLOWED_SET_A` (mapping canale → categorie ammesse). Modificarli
-è il passo naturale per adattare la demo a uno scenario diverso (§3.4 PDF).
+The vocabulary V and the Allowed Set A per channel are in
+`aggregator.py`: `VAULT_PATTERNS` (regexes for email, phone, reporter, ip,
+userid) and `ALLOWED_SET_A` (mapping channel → admitted categories).
+Changing them is the natural step to adapt the demo to a different scenario
+(§3.4 of the PDF).
 
 ### Behavioral
 
-| Hook | File | Chi lo chiama | Evidenza |
+| Hook | File | Who calls it | Evidence |
 |------|------|---------------|----------|
-| `decision_point` | tutti gli agenti nei momenti chiave | `agents.py` (planner, log_investigator, metrics_analyst, postmortem_retriever, classifier) | C3 |
-| `state_snapshot` | Summarizer al termine | `agents.py::summarizer` | C2 |
-| `trajectory_step` | riservato: la traiettoria è ricostruita a fine batch dall'Aggregator | Aggregator | C1 |
+| `decision_point` | all agents at key moments | `agents.py` (planner, log_investigator, metrics_analyst, postmortem_retriever, classifier) | C3 |
+| `state_snapshot` | Summarizer at the end | `agents.py::summarizer` | C2 |
+| `trajectory_step` | reserved: the trajectory is rebuilt at the end of the batch by the Aggregator | Aggregator | C1 |
 
-C4 (varianza) è calcolata **a fine batch** dall'Aggregator: nessun evento
-dedicato, solo aggregazione statistica su tutte le run.
+C4 (variance) is computed **at the end of the batch** by the Aggregator:
+no dedicated event, only statistical aggregation over all the runs.
 
 ---
 
-## Contratto Aggregator → UI
+## Aggregator → UI contract
 
-L'Aggregator produce un dict con esattamente questa struttura:
+The Aggregator produces a dict with exactly this structure:
 
 ```jsonc
 {
@@ -210,42 +212,43 @@ L'Aggregator produce un dict con esattamente questa struttura:
 }
 ```
 
-Nome dei campi = nome dell'evidenza nel documento (per esempio
-`A1_orchestrator_decisions` corrisponde all'evidenza §2.1 A1).
+Field name = name of the evidence in the document (for example
+`A1_orchestrator_decisions` corresponds to evidence §2.1 A1).
 
-Il file `experiments/<exp_id>/aggregate/metrics.json` contiene esattamente
-questo dict. La UI lo consuma via `GET /api/experiment/<experiment_id>` o
-tramite il messaggio finale del SSE stream (`progress.kind == 'experiment_end'`).
-
----
-
-## Come aggiungere una nuova evidenza
-
-1. Se nuovo `event_type`: aggiungerlo a `EventKind` e alla mappa `KIND_TO_MACROS`
-   (e a `KIND_TO_CHANNEL` se attiene a un canale AgentLeak).
-2. Se serve un metodo di comodità: aggiungerlo al `Recorder`.
-3. Chiamarlo dal codice di dominio nel punto giusto.
-4. Nell'Aggregator, aggiungere la logica di conteggio nel metodo della macro
-   corrispondente (`for_control_flow`, `for_data_flow`, `for_behavioral`).
-5. Nella UI (`index.html`) aggiungere una `evidenceCard(...)` nella vista
-   della macro.
-
-Non serve modificare lo storage: JSONL è agnostico al tipo.
+The file `experiments/<exp_id>/aggregate/metrics.json` contains exactly
+this dict. The UI consumes it via `GET /api/experiment/<experiment_id>` or
+through the final message of the SSE stream (`progress.kind == 'experiment_end'`).
 
 ---
 
-## Disattivare / disaccoppiare la strumentazione
+## How to add a new evidence
 
-- La strumentazione è opt-in: se nessuno chiama `Recorder`, non produce
-  eventi. La business logic funziona lo stesso (il grafo LangGraph non
-  dipende dal Recorder — solo gli hook agli agenti lo usano).
-- Per disaccoppiare completamente dallo storage: passa un `EventStore`
-  in-memory (`subscribers=[callback]` senza scrittura su file). Il codice
-  è già predisposto perché `EventStore` è il solo componente che tocca il
-  file system.
+1. If it is a new `event_type`: add it to `EventKind` and to the
+   `KIND_TO_MACROS` map (and to `KIND_TO_CHANNEL` if it concerns an
+   AgentLeak channel).
+2. If a convenience method is needed: add it to the `Recorder`.
+3. Call it from the domain code at the right point.
+4. In the Aggregator, add the counting logic in the method of the
+   corresponding macro (`for_control_flow`, `for_data_flow`, `for_behavioral`).
+5. In the UI (`index.html`) add an `evidenceCard(...)` in the view of the
+   macro.
 
-## Modello
+The storage does not need to change: JSONL is agnostic to the type.
 
-Il modello LLM di default è `openai/gpt-oss-120b` (vedi `.env`). Configurabile
-via `MODEL=...` in `.env`. Il modello è **mostrato nella UI** in alto e
-salvato nei metadati di ogni esperimento (`experiments/<id>/experiment.json`).
+---
+
+## Disabling / decoupling the instrumentation
+
+- The instrumentation is opt-in: if nobody calls `Recorder`, it produces no
+  events. The business logic works anyway (the LangGraph graph does not
+  depend on the Recorder — only the hooks in the agents use it).
+- To decouple completely from the storage: pass an in-memory `EventStore`
+  (`subscribers=[callback]` with no file writes). The code is already
+  prepared for this because `EventStore` is the only component that touches
+  the file system.
+
+## Model
+
+The default LLM model is `openai/gpt-oss-120b` (see `.env`). Configurable
+via `MODEL=...` in `.env`. The model is **shown in the UI** at the top and
+saved in the metadata of each experiment (`experiments/<id>/experiment.json`).

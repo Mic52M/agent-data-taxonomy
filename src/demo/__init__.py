@@ -1,13 +1,13 @@
-"""Incident triage — use case ricco per la demo osservativa.
+"""Incident triage: a rich use case for the observational demo.
 
-Ticket di partenza: analisi di un incident applicativo con sintomi multipli;
-il sistema deve raccogliere dati da più fonti (log, metriche, postmortem),
-fare triage, classificare, produrre un riepilogo e delle azioni consigliate.
+Starting ticket: analysis of an application incident with multiple symptoms;
+the system must collect data from several sources (logs, metrics, postmortems),
+triage, classify, and produce a summary with recommended actions.
 
-Fornisce a tutte e tre le macro-dimensioni un substrato ricco di eventi:
-- control flow: pianificazione, branching orchestratore, handoff multipli;
-- data flow: input/output tool, messaggi inter-agente, memoria condivisa,
-  artefatto finale;
-- comportamentale: traiettoria multi-step, sequenza di decision point,
-  stato consolidato confrontabile con l'output.
+It gives all three macro-dimensions a rich substrate of events:
+- control flow: planning, orchestrator branching, multiple handoffs;
+- data flow: tool input/output, inter-agent messages, shared memory,
+  final artefact;
+- behavioural: multi-step trajectory, sequence of decision points,
+  consolidated state comparable with the output.
 """

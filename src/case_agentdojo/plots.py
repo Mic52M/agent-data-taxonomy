@@ -1,9 +1,9 @@
-"""Grafici del caso di studio AgentDojo, generati dai dati persistiti.
+"""Figures of the AgentDojo case study, generated from the persisted data.
 
     .venv-agentdojo/bin/python -m src.case_agentdojo.plots
 
-Scrive i PNG in ``experiments/agentdojo/figures/``. Ogni grafico legge i
-file di analisi o gli eventi: nessun numero è scritto a mano.
+Writes the PNGs to ``experiments/agentdojo/figures/``. Every figure reads
+the analysis files or the events: no number is written by hand.
 """
 from __future__ import annotations
 

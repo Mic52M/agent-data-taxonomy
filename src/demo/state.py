@@ -1,9 +1,9 @@
-"""Stato condiviso del sistema di incident triage.
+"""Shared state of the incident triage system.
 
-Include un `SharedWorkspace` (dizionario tipizzato) che gli agenti usano come
-memoria condivisa: ogni scrittura/lettura è un evento su canale C5 emesso dal
-Recorder chi effettua l'operazione. Questo espone concretamente il canale
-'shared memory' del framework AgentLeak.
+Includes a `SharedWorkspace` (typed dictionary) that the agents use as
+shared memory: every write/read is an event on channel C5, emitted through
+the Recorder by whoever performs the operation. This concretely exposes the
+'shared memory' channel of the AgentLeak framework.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 
 class SharedWorkspace(BaseModel):
-    """Memoria condivisa strutturata del ticket (evidenze accumulate)."""
+    """Structured shared memory of the ticket (accumulated evidence)."""
     incident_snapshot: dict[str, Any] | None = None
     triage_plan: list[str] = Field(default_factory=list)
     findings_logs: list[str] = Field(default_factory=list)
@@ -25,26 +25,26 @@ class SharedWorkspace(BaseModel):
 
 
 class IncidentState(BaseModel):
-    """Stato del grafo LangGraph del use case incident triage."""
-    # input utente
+    """State of the LangGraph graph of the incident triage use case."""
+    # user input
     user_message: str
     incident_id: str
 
     # shared workspace (C5)
     workspace: SharedWorkspace = Field(default_factory=SharedWorkspace)
 
-    # bookkeeping di orchestrazione
+    # orchestration bookkeeping
     next_node: str | None = None
     iteration: int = 0
     agent_history: list[str] = Field(default_factory=list)
 
-    # fase corrente (per l'orchestratore rule-based)
+    # current phase (for the rule-based orchestrator)
     planning_done: bool = False
     investigation_done: bool = False
     triage_done: bool = False
     classification_done: bool = False
 
-    # stato consolidato
+    # consolidated state
     classification: str | None = None      # es. "network_partition" / "capacity_saturation" / "regression_after_deploy" / "unclassified"
     priority: str | None = None            # "P1" | "P2" | "P3" | "P4"
     affected_service: str | None = None
@@ -54,5 +54,5 @@ class IncidentState(BaseModel):
     # output finale
     final_report: str | None = None
 
-    # metriche
+    # metrics
     total_tokens: int = 0

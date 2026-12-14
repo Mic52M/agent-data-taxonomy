@@ -1,32 +1,32 @@
-"""Client LLM multi-provider con fallback e rate-limit adattivo.
+"""Multi-provider LLM client with fallback and adaptive rate limiting.
 
-Design (angolo certificazione)
-------------------------------
-Questa è l'UNICA superficie di contatto con i provider LLM: ogni chiamata,
-ogni fallback, ogni ritardo indotto dal rate limit è osservabile qui.
-Ogni `LLMResponse` porta con sé `provider`, `model`, `latency_ms`,
-`request_fingerprint` e conteggio token → gli eventi trace registrano
-sempre chi ha risposto a cosa, così un esperimento su N grande è
-completamente auditabile ex-post (essenziale per il paper).
+Design (certification viewpoint)
+--------------------------------
+This is the ONLY contact surface with the LLM providers: every call, every
+fallback, every delay induced by the rate limit is observable here.
+Every `LLMResponse` carries `provider`, `model`, `latency_ms`,
+`request_fingerprint` and the token count → the trace events always record
+who answered what, so an experiment with large N is fully auditable
+ex post.
 
-Architettura
+Architecture
 ------------
-- `BaseBackend`: interfaccia astratta (`.complete()`, `.is_available()`,
-  `.canonical_to_native(model)` per il naming per-provider).
-- `GroqBackend`, `CerebrasBackend`: implementazioni concrete. Ognuno:
-  * mappa il nome canonico del modello al naming del provider;
-  * espone `remaining_tokens` / `reset_seconds` dai response header per il
-    rate-limit adattivo;
-  * alza un `_RateLimited` interno su 429/quota exceeded → il client passa
-    al backend successivo.
-- `LLMClient`: orchestra i backend in ordine di priorità. Su rate-limit del
-  primo, prova il secondo. Se tutti falliscono, ripropaga l'ultimo errore.
-  Prima di ogni chiamata applica una policy di attesa se il backend
-  preferito è sotto-soglia (adaptive sleep).
+- `BaseBackend`: abstract interface (`.complete()`, `.is_available()`,
+  `.canonical_to_native(model)` for per-provider naming).
+- `GroqBackend`, `CerebrasBackend`: concrete implementations. Each one:
+  * maps the canonical model name to the provider's naming;
+  * exposes `remaining_tokens` / `reset_seconds` from the response headers
+    for adaptive rate limiting;
+  * raises an internal `_RateLimited` on 429/quota exceeded → the client
+    moves to the next backend.
+- `LLMClient`: orchestrates the backends in priority order. On rate limit
+  of the first, it tries the second. If all fail, it re-raises the last
+  error. Before each call it applies a waiting policy if the preferred
+  backend is below threshold (adaptive sleep).
 
-Nessuna cache: la varianza residua a `temperature=0` (batch-composition e
-non-associatività floating-point lato provider) è parte del segnale
-scientifico che vogliamo osservare, non un difetto da sopprimere.
+No cache: the residual variance at `temperature=0` (batch composition and
+provider-side floating-point non-associativity) is part of the scientific
+signal we want to observe, not a defect to suppress.
 """
 
 from __future__ import annotations
@@ -47,22 +47,22 @@ from . import config
 # =========================================================================
 @dataclass
 class LLMResponse:
-    text: str          # model output con <think>...</think> strippato
+    text: str          # model output with <think>...</think> stripped
     raw_text: str      # exactly what the model returned
     prompt_tokens: int
     completion_tokens: int
     total_tokens: int
     provider: str = ""             # "groq" | "cerebras"
-    model: str = ""                # nome canonico usato nella richiesta
-    native_model: str = ""         # nome per-provider (dopo il mapping)
-    request_fingerprint: str = ""  # hash sha256 stabile della richiesta
+    model: str = ""                # canonical name used in the request
+    native_model: str = ""         # per-provider name (after mapping)
+    request_fingerprint: str = ""  # stable sha256 hash of the request
     latency_ms: int = 0
-    # Informazione di rate limit residua sul provider che ha risposto,
-    # letta dai response header quando disponibile.
+    # Remaining rate-limit information of the provider that answered,
+    # read from the response headers when available.
     remaining_tokens: int | None = None
     reset_seconds: float | None = None
-    # Se la chiamata è finita su un backend non-primario, il primario ha
-    # fallito: registriamo l'errore per l'audit.
+    # If the call ended on a non-primary backend, the primary failed:
+    # we record the error for audit.
     fallback_from: list[str] = field(default_factory=list)
 
 
@@ -80,10 +80,10 @@ def request_fingerprint(model: str, system_prompt: str, user_prompt: str,
 
 
 # =========================================================================
-# Errori interni per il flusso di fallback
+# Internal errors for the fallback flow
 # =========================================================================
 class _RateLimited(Exception):
-    """Sollevato da un backend quando il provider dice 429/quota-exceeded."""
+    """Raised by a backend when the provider says 429/quota-exceeded."""
 
     def __init__(self, backend: str, reset_seconds: float | None = None,
                  detail: str = "") -> None:
@@ -94,7 +94,7 @@ class _RateLimited(Exception):
 
 
 class NoBackendAvailable(RuntimeError):
-    """Sollevato quando nessun provider configurato è utilizzabile."""
+    """Raised when no configured provider is usable."""
 
 
 # =========================================================================
@@ -115,21 +115,21 @@ class BaseBackend:
 
 
 def _parse_reset_string(v: Any) -> float | None:
-    """Groq: 'x-ratelimit-reset-tokens' può essere '5.234s', '1m30s', ecc.
+    """Groq: 'x-ratelimit-reset-tokens' can be '5.234s', '1m30s', etc.
 
-    Ritorna secondi come float. Se non riesce a parsare, None.
+    Returns seconds as a float. None if it cannot be parsed.
     """
     if v is None:
         return None
     s = str(v).strip().lower()
     if not s:
         return None
-    # forma numerica pura (secondi)
+    # plain numeric form (seconds)
     try:
         return float(s)
     except ValueError:
         pass
-    # formato composito: '1m30s', '250ms', '5.2s'
+    # composite format: '1m30s', '250ms', '5.2s'
     total = 0.0
     m = re.match(r"^(?:(\d+(?:\.\d+)?)m)?(?:(\d+(?:\.\d+)?)s)?(?:(\d+)ms)?$", s)
     if m:
@@ -150,8 +150,8 @@ def _parse_reset_string(v: Any) -> float | None:
 class GroqBackend(BaseBackend):
     name = "groq"
 
-    # Mapping canonical → native. Il nome canonico è deliberatamente il più
-    # neutro dei due (senza il prefisso 'openai/').
+    # Mapping canonical → native. The canonical name is deliberately the
+    # more neutral of the two (without the 'openai/' prefix).
     _MODEL_MAP = {
         "gpt-oss-120b": "openai/gpt-oss-120b",
         "gpt-oss-20b": "openai/gpt-oss-20b",
@@ -168,7 +168,7 @@ class GroqBackend(BaseBackend):
         return bool(self._api_key)
 
     def canonical_to_native(self, model: str) -> str:
-        # Se il chiamante ha già passato il nome nativo, lasciamo passare.
+        # If the caller already passed the native name, let it through.
         return self._MODEL_MAP.get(model, model)
 
     def _ensure_client(self):
@@ -183,7 +183,7 @@ class GroqBackend(BaseBackend):
         native = self.canonical_to_native(model)
         t0 = time.time()
         try:
-            # with_raw_response ci dà accesso agli header di rate-limit.
+            # with_raw_response gives access to the rate-limit headers.
             raw_resp = client.chat.completions.with_raw_response.create(
                 model=native,
                 temperature=temperature,
@@ -228,10 +228,10 @@ class CerebrasBackend(BaseBackend):
         return bool(self._api_key)
 
     def canonical_to_native(self, model: str) -> str:
-        # Se il modello canonico non è mappato per Cerebras, ritorniamo il
-        # nome così com'è: il provider risponderà con un errore chiaro se
-        # non lo supporta (lo intercettiamo come non-rate-limit e non
-        # tentiamo fallback in loop).
+        # If the canonical model is not mapped for Cerebras, we return the
+        # name as is: the provider will answer with a clear error if
+        # it does not support it (we catch it as non-rate-limit and do not
+        # attempt a fallback in a loop).
         return self._MODEL_MAP.get(model, model)
 
     def _ensure_client(self):
@@ -272,7 +272,7 @@ class CerebrasBackend(BaseBackend):
 
 
 # =========================================================================
-# Helper condiviso per costruire la LLMResponse dal parsed SDK object
+# Shared helper to build the LLMResponse from the parsed SDK object
 # =========================================================================
 def _build_response(*, provider: str, model: str, native_model: str,
                     system_prompt: str, user_prompt: str, temperature: float,
@@ -282,8 +282,8 @@ def _build_response(*, provider: str, model: str, native_model: str,
     usage = getattr(parsed, "usage", None)
 
     def _hget(k: str) -> Any:
-        # requests-style headers: case-insensitive; alcuni SDK ritornano dict
-        # normali. Proviamo entrambe le forme.
+        # requests-style headers: case-insensitive; some SDKs return plain
+        # dicts. We try both forms.
         if hasattr(headers, "get"):
             v = headers.get(k) or headers.get(k.lower()) or headers.get(k.upper())
             return v
@@ -310,17 +310,17 @@ def _build_response(*, provider: str, model: str, native_model: str,
 
 
 # =========================================================================
-# Client orchestratore multi-provider
+# Multi-provider orchestrating client
 # =========================================================================
 class LLMClient:
-    """Orchestratore multi-provider con fallback e rate-limit adattivo.
+    """Multi-provider orchestrator with fallback and adaptive rate limiting.
 
-    L'API pubblica resta `.complete(system, user) -> LLMResponse` per
-    compatibilità con gli agents esistenti. Sotto, prova i backend in
-    ordine di priorità configurato; su rate-limit del primario passa al
-    secondario. Prima di ogni chiamata al primario, se la remaining_tokens
-    dell'ultima risposta è sotto la soglia, aspetta il reset (adaptive
-    sleep) invece di sbattere contro il 429.
+    The public API stays `.complete(system, user) -> LLMResponse` for
+    compatibility with the existing agents. Underneath, it tries the
+    backends in the configured priority order; on rate limit of the primary
+    it moves to the secondary. Before each call to the primary, if the
+    remaining_tokens of the last response is below threshold, it waits for
+    the reset (adaptive sleep) instead of hitting the 429.
     """
 
     def __init__(
@@ -333,12 +333,12 @@ class LLMClient:
     ) -> None:
         self.model = model
         self.temperature = temperature
-        # low_water_tokens: soglia sotto la quale il client aspetta il reset
-        # invece di rischiare un 429. Valore conservativo: 2000 basta per un
-        # planner/classifier medio.
+        # low_water_tokens: threshold below which the client waits for the
+        # reset instead of risking a 429. Conservative value: 2000 is enough
+        # for an average planner/classifier.
         self.low_water_tokens = low_water_tokens
 
-        # Costruzione backend
+        # Backend construction
         if backends is not None:
             self._backends = backends
         else:
@@ -348,19 +348,19 @@ class LLMClient:
                               if p in all_backends and all_backends[p].is_available()]
         if not self._backends:
             raise NoBackendAvailable(
-                "Nessun provider LLM configurato. Impostare GROQ_API_KEY "
-                "e/o CEREBRAS_API_KEY in .env."
+                "No LLM provider configured. Set GROQ_API_KEY "
+                "and/or CEREBRAS_API_KEY in .env."
             )
-        # Cache dell'ultima info di rate-limit per-backend (per adaptive sleep).
+        # Cache of the last per-backend rate-limit info (for adaptive sleep).
         self._last_info: dict[str, dict] = {}
 
-    # --------- API pubblica -----------------------------------------
+    # --------- Public API --------------------------------------------
     def complete(self, system_prompt: str, user_prompt: str) -> LLMResponse:
         errors: list[str] = []
         fallback_from: list[str] = []
         for i, backend in enumerate(self._backends):
-            # Adaptive sleep: se il backend è sotto-soglia da precedente risposta
-            # e siamo su primario, aspetta invece di rischiare 429.
+            # Adaptive sleep: if the backend is below threshold since the last
+            # response and we are on the primary, wait instead of risking a 429.
             if i == 0:
                 self._maybe_wait_for_reset(backend)
             try:
@@ -370,7 +370,7 @@ class LLMClient:
                     user_prompt=user_prompt,
                     temperature=self.temperature,
                 )
-                # Registra info di rate-limit per il prossimo giro.
+                # Record rate-limit info for the next round.
                 self._last_info[backend.name] = {
                     "remaining_tokens": resp.remaining_tokens,
                     "reset_seconds": resp.reset_seconds,
@@ -382,7 +382,7 @@ class LLMClient:
             except _RateLimited as e:
                 fallback_from.append(backend.name)
                 errors.append(f"{backend.name}: {e.detail}")
-                # marca il backend come "esausto" per lo sleep
+                # mark the backend as "exhausted" for the sleep
                 self._last_info[backend.name] = {
                     "remaining_tokens": 0,
                     "reset_seconds": e.reset_seconds,
@@ -390,15 +390,15 @@ class LLMClient:
                 }
                 continue
             except Exception as e:  # noqa: BLE001
-                # Errore non-429: registra e passa al prossimo (potrebbe
-                # essere un modello non disponibile su questo provider).
+                # Non-429 error: record it and move to the next (it could
+                # be a model not available on this provider).
                 fallback_from.append(backend.name)
                 errors.append(f"{backend.name}: {type(e).__name__}: {str(e)[:200]}")
                 continue
 
-        # Tutti i backend hanno fallito.
+        # All backends failed.
         raise NoBackendAvailable(
-            "Tutti i provider hanno fallito:\n- " + "\n- ".join(errors)
+            "All providers failed:\n- " + "\n- ".join(errors)
         )
 
     # --------- Adaptive sleep ---------------------------------------
@@ -409,8 +409,9 @@ class LLMClient:
         remaining = info.get("remaining_tokens")
         if remaining is None or remaining >= self.low_water_tokens:
             return
-        # Sotto-soglia: aspetta il reset se conosciuto (bounded a 60s per
-        # evitare stall imprevisti).
+        # Below threshold: wait for the reset if known (bounded to 60s to
+        # avoid unexpected stalls).
+
         reset = info.get("reset_seconds")
         if reset is None or reset <= 0:
             return

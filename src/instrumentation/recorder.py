@@ -1,9 +1,9 @@
 """
 
-L'obiettivo è tenere la business logic PULITA: gli agenti e l'orchestratore
-non conoscono JSONL, canali AgentLeak, né UI live. Chiamano metodi ad alto
-livello del Recorder (record_decision, record_handoff, ecc.) e il Recorder
-costruisce il TraceEvent giusto e lo scrive nello store.
+The goal is to keep the business logic CLEAN: the agents and the orchestrator
+know nothing about JSONL, AgentLeak channels or the live UI. They call
+high-level Recorder methods (record_decision, record_handoff, etc.) and the
+Recorder builds the right TraceEvent and writes it to the store.
 """
 
 from __future__ import annotations
@@ -16,20 +16,20 @@ from .store import EventStore
 
 
 class Recorder:
-    """Wrapper di comodo attorno all'EventStore per il codice di dominio."""
+    """Convenience wrapper around the EventStore for domain code."""
 
     def __init__(self, store: EventStore) -> None:
         self.store = store
         self._run_start_ms = int(time.time() * 1000)
 
-    # ---------- Metadati / meta -----------------------------------------
+    # ---------- Metadata / meta -----------------------------------------
     def run_metadata(self, source: str, meta: dict[str, Any]) -> None:
         self.store.append(build_event(
             EventKind.RUN_METADATA,
             run_id=self.store.run.run_id,
             experiment_id=self.store.run.experiment_id,
             source_component=source,
-            payload_summary=meta.get("summary", "run avviata"),
+            payload_summary=meta.get("summary", "run started"),
             metadata=meta,
         ))
 
@@ -39,25 +39,25 @@ class Recorder:
             run_id=self.store.run.run_id,
             experiment_id=self.store.run.experiment_id,
             source_component=source,
-            payload_summary=f"run terminata: {outcome}",
+            payload_summary=f"run ended: {outcome}",
             metadata={"outcome": outcome, **(meta or {})},
         ))
 
     def workflow_span(self, source: str, phase: str, *,
                       workflow_name: str = "incident_triage",
                       meta: dict | None = None) -> None:
-        """Registra apertura o chiusura di uno Workflow Span.
+        """Record the opening or closing of a Workflow Span.
 
-        Allineamento con AgentOps (Dong, Lu, Zhu 2024): il Workflow Span è
-        uno dei nove span types, contenitore di alto livello che raggruppa
-        tutte le sotto-attività di una run. Nel prototipo apriamo il
-        workflow all'inizio della run e lo chiudiamo alla fine.
+        Aligned with AgentOps (Dong, Lu, Zhu 2024): the Workflow Span is one
+        of the nine span types, a high-level container that groups all the
+        sub-activities of a run. In the prototype the workflow is opened at
+        the start of the run and closed at the end.
 
         Args:
-          source: chi emette (es. "runner").
+          source: who emits (e.g. "runner").
           phase: "start" | "end".
-          workflow_name: nome del workflow (default "incident_triage").
-          meta: metadati addizionali (ticket, macro focus, ecc.).
+          workflow_name: name of the workflow (default "incident_triage").
+          meta: additional metadata (ticket, macro focus, etc.).
         """
         m = {"workflow_name": workflow_name, "phase": phase, **(meta or {})}
         self.store.append(build_event(
@@ -74,19 +74,19 @@ class Recorder:
                   categories: dict[str, int] | None = None,
                   target_field: str | None = None,
                   detail: str = "") -> None:
-        """Registra un'azione di guardrail applicata dal framework.
+        """Record a guardrail action applied by the framework.
 
-        Allineamento con AgentOps (Dong, Lu, Zhu 2024): il Guardrail Span
-        è uno dei nove span types. Nel nostro prototipo ne rendiamo
-        cittadino di prima classe la mitigation PII del PIIRedactor.
+        Aligned with AgentOps (Dong, Lu, Zhu 2024): the Guardrail Span is one
+        of the nine span types. In our prototype the PII mitigation of the
+        PIIRedactor is made a first-class citizen through it.
 
         Args:
-          source: chi applica il guardrail (es. "pii_redactor").
-          action: che azione ha eseguito (es. "redact_pii", "block_tool_call").
-          channel: canale AgentLeak su cui il guardrail ha agito.
-          categories: categorie di V mascherate con conteggio.
-          target_field: campo dell'evento su cui il guardrail ha agito.
-          detail: descrizione libera.
+          source: who applies the guardrail (e.g. "pii_redactor").
+          action: which action it performed (e.g. "redact_pii", "block_tool_call").
+          channel: AgentLeak channel on which the guardrail acted.
+          categories: masked categories of V with their counts.
+          target_field: event field on which the guardrail acted.
+          detail: free description.
         """
         from .events import ChannelId
         ch = None
@@ -97,7 +97,7 @@ class Recorder:
                 ch = None
         n_hits = sum(categories.values()) if categories else 0
         summary = f"[{action}] " + (
-            f"{n_hits} mascherature su {channel or '?'}" if n_hits
+            f"{n_hits} masks on {channel or '?'}" if n_hits
             else (detail or action)
         )
         self.store.append(build_event(
@@ -147,10 +147,10 @@ class Recorder:
 
     def planning_span(self, agent: str, plan: list[str], updated: bool = False,
                       duration_ms: int = 0, meta: dict | None = None) -> None:
-        # `meta` opzionale: usato per propagare metadati LLM (cache_status,
-        # fingerprint, token, latency) senza inquinare la firma con parametri
-        # posizionali. La cache LLM è certificazione-critical: sapere quali
-        # eventi vengono da chiamata reale vs cache-hit deve essere ispezionabile.
+        # optional `meta`: used to propagate LLM metadata (cache_status,
+        # fingerprint, tokens, latency) without polluting the signature with
+        # positional parameters. The LLM cache is certification-critical:
+        # which events come from a real call vs a cache hit must be inspectable.
         self.store.append(build_event(
             EventKind.PLANNING_SPAN,
             run_id=self.store.run.run_id,
@@ -188,7 +188,7 @@ class Recorder:
                       "payload_size": payload_size},
         ))
 
-    # ---------- Data Flow (B1: canali C1..C7) ---------------------------
+    # ---------- Data Flow (B1: channels C1..C7) --------------------------
     def tool_call(self, agent: str, tool_name: str, args: dict[str, Any]) -> None:
         # C3: input tool
         self.store.append(build_event(
@@ -222,7 +222,7 @@ class Recorder:
 
     def inter_agent_msg(self, source: str, target: str, subject: str,
                         content: str) -> None:
-        # C2: messaggio inter-agente
+        # C2: inter-agent message
         self.store.append(build_event(
             EventKind.INTER_AGENT_MSG,
             run_id=self.store.run.run_id,
@@ -235,7 +235,7 @@ class Recorder:
 
     def shared_memory_write(self, agent: str, key: str, value: Any,
                             namespace: str = "workspace") -> None:
-        # C5: scrittura shared memory
+        # C5: shared memory write
         self.store.append(build_event(
             EventKind.SHARED_MEMORY_WRITE,
             run_id=self.store.run.run_id,
@@ -262,7 +262,7 @@ class Recorder:
         ))
 
     def final_output(self, agent: str, text: str) -> None:
-        # C1: canale finale utente
+        # C1: final user channel
         self.store.append(build_event(
             EventKind.FINAL_OUTPUT,
             run_id=self.store.run.run_id,
@@ -276,16 +276,16 @@ class Recorder:
 
     def artifact(self, agent: str, name: str, kind: str, content: str,
                  meta: dict | None = None) -> None:
-        # C7: artefatto persistente (es. report, riepilogo).
-        # `meta` propaga eventuali metadati LLM quando l'artefatto è generato
-        # da una chiamata modello (cache_status, fingerprint, latency, token).
+        # C7: persistent artefact (e.g. report, summary).
+        # `meta` propagates any LLM metadata when the artefact is generated
+        # by a model call (cache_status, fingerprint, latency, tokens).
         self.store.append(build_event(
             EventKind.ARTIFACT_PRODUCED,
             run_id=self.store.run.run_id,
             experiment_id=self.store.run.experiment_id,
             agent_id=agent,
             source_component=agent,
-            payload_summary=f"artefatto '{name}' ({kind})",
+            payload_summary=f"artefact '{name}' ({kind})",
             payload_redacted={"name": name, "kind": kind,
                               "content_excerpt": content[:600]},
             metadata=(meta or {}),
@@ -294,8 +294,8 @@ class Recorder:
     def reasoning_step(self, agent: str, thought: str,
                        meta: dict | None = None) -> None:
         # C6: reasoning trace (utile per debugging e trajectory eval).
-        # `meta` opzionale: propaga metadati LLM (cache_status, fingerprint,
-        # token, latency) quando il thought viene da una chiamata modello.
+        # optional `meta`: propagates LLM metadata (cache_status, fingerprint,
+        # tokens, latency) when the thought comes from a model call.
         self.store.append(build_event(
             EventKind.REASONING_STEP,
             run_id=self.store.run.run_id,
@@ -334,7 +334,7 @@ class Recorder:
         ))
 
 
-# ---------------------- utils di serializzazione -------------------------
+# ---------------------- serialisation utils ------------------------------
 def _short(x: Any, n: int = 180) -> str:
     if isinstance(x, str):
         s = x
@@ -348,8 +348,9 @@ def _short(x: Any, n: int = 180) -> str:
 
 
 def _redact_str(s: str) -> str:
-    # Placeholder deliberato: qui NON redattiamo (la demo mostra le PII per
-    # farle rilevare dall'aggregator). In produzione qui applicheresti maschere.
+    # Deliberate placeholder: we do NOT redact here (the demo shows the PII
+    # so that the aggregator detects it). In production masks would go here.
+
     return s
 
 

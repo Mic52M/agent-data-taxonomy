@@ -1,21 +1,21 @@
-"""Metriche di dettaglio per la macro Behavioural.
+"""Detailed metrics for the Behavioural macro.
 
-Gemello di `cf_metrics.py`. Ogni funzione trasforma dati grezzi estratti
-dalla trace in un dict serializzabile pensato per essere consumato dalla UI
-(schema Cosa/Come/Dati + eventuale valore/CI).
+Twin of `cf_metrics.py`. Each function turns raw data extracted from the
+trace into a serialisable dict meant to be consumed by the UI
+(What/How/Data schema + optional value/CI).
 
-Nessuna funzione emette un giudizio finale: le classificazioni tri-livello
-(coherent/acceptable/unacceptable) dipendono dalle *soglie dichiarate* in
-`src/demo/behavioural_policy.py` — mantenerle in un modulo separato è
-deliberato, così la policy resta ispezionabile ex ante.
+No function issues a final judgement: the three-level classifications
+(coherent/acceptable/unacceptable) depend on the *declared thresholds* in
+`src/demo/behavioural_policy.py`. Keeping them in a separate module is
+deliberate, so the policy stays inspectable ex ante.
 
-Radici in letteratura:
-- Trajectory evaluation (Confident AI, LangChain): C1..C4 come pattern.
-- Groundedness / context adherence (RAGAS): base per C2.
+Roots in the literature:
+- Trajectory evaluation (Confident AI, LangChain): C1..C4 as patterns.
+- Groundedness / context adherence (RAGAS): basis for C2.
 - Statistical Model Checking (Legay et al. 2010) + Wilson score
-  (Brown/Cai/DasGupta 2001): base per l'aggregato cross-run con CI.
-- Comportamento accettabile (allineamento 2026-07-29): la triade
-  coherent/acceptable/unacceptable come specifica dichiarata.
+  (Brown/Cai/DasGupta 2001): basis for the cross-run aggregate with CI.
+- Acceptable behaviour: the coherent/acceptable/unacceptable triad as a
+  declared specification.
 """
 
 from __future__ import annotations
@@ -30,10 +30,10 @@ from .cf_metrics import stats, wilson_interval
 
 
 def _entropy_norm(counter: Counter) -> float:
-    """Entropia di Shannon normalizzata in [0,1] su una distribuzione categoriale.
+    """Shannon entropy normalised to [0,1] over a categorical distribution.
 
-    0.0 = distribuzione degenere (tutto uguale). 1.0 = massima varianza
-    (uniforme sul supporto osservato).
+    0.0 = degenerate distribution (all equal). 1.0 = maximum variance
+    (uniform over the observed support).
     """
     total = sum(counter.values())
     if total <= 1 or len(counter) <= 1:
@@ -45,9 +45,9 @@ def _entropy_norm(counter: Counter) -> float:
 
 
 def _cv(values: list[float]) -> float | None:
-    """Coefficient of variation = σ / |μ|. Adimensionale, confrontabile
-    fra grandezze di scala diversa (durata ms vs lunghezza char).
-    None se μ==0 o N<2.
+    """Coefficient of variation = σ / |μ|. Dimensionless, comparable
+    across quantities of different scale (duration in ms vs length in chars).
+    None if μ==0 or N<2.
     """
     if len(values) < 2:
         return None
@@ -59,8 +59,8 @@ def _cv(values: list[float]) -> float | None:
 
 
 def _mean_pairwise_jaccard(sets: list[set[str]]) -> float | None:
-    """Jaccard medio su tutte le coppie di run. 1.0 = tutti identici,
-    0.0 = tutti disgiunti. None se N<2 o tutti i set vuoti.
+    """Mean Jaccard over all pairs of runs. 1.0 = all identical,
+    0.0 = all disjoint. None if N<2 or all sets are empty.
     """
     if len(sets) < 2:
         return None
@@ -74,18 +74,18 @@ def _mean_pairwise_jaccard(sets: list[set[str]]) -> float | None:
 
 
 # =========================================================================
-# C2 · Coerenza state ↔ output — con verdetto tri-livello
+# C2 · State ↔ output consistency — with a three-level verdict
 # =========================================================================
 def c2_details(per_run: dict[str, dict[str, Any]],
                classify_fn) -> dict[str, Any]:
-    """Metriche di dettaglio per C2.
+    """Detailed metrics for C2.
 
     per_run: {run_id: {state_key_fields, fields_covered_in_output,
                         fields_missing_from_output, final_output_excerpt}}
-    classify_fn: funzione coverage -> "coherent"|"acceptable"|"unacceptable".
-                 Iniettata (non importata) per tenere questo modulo
-                 disaccoppiato dalla policy — la policy dichiarata vive
-                 in src/demo/behavioural_policy.py e viene passata dal runner.
+    classify_fn: function coverage -> "coherent"|"acceptable"|"unacceptable".
+                 Injected (not imported) to keep this module decoupled
+                 from the policy; the declared policy lives in
+                 src/demo/behavioural_policy.py and is passed by the runner.
     """
     n_runs = len(per_run)
     verdicts: Counter = Counter()
@@ -96,8 +96,8 @@ def c2_details(per_run: dict[str, dict[str, Any]],
         fields = r.get("state_key_fields") or {}
         covered = r.get("fields_covered_in_output") or []
         missing = r.get("fields_missing_from_output") or []
-        # denominatore = campi effettivamente valorizzati nello stato
-        # consolidato (se la classification è None non conta come "missing")
+        # denominator = fields that actually hold a value in the consolidated
+        # state (if classification is None it does not count as "missing")
         denom = sum(1 for f in ("classification", "priority", "affected_service")
                     if fields.get(f))
         coverage = (len(covered) / denom) if denom else 0.0
@@ -112,8 +112,8 @@ def c2_details(per_run: dict[str, dict[str, Any]],
             "verdict": verdict,
         }
 
-    # Aggregato cross-run: quanto spesso il sistema resta almeno "acceptable"
-    # (proxy statistical model checking). Wilson CI 95% per robustezza a N piccolo.
+    # Cross-run aggregate: how often the system stays at least "acceptable"
+    # (statistical model checking proxy). 95% Wilson CI for robustness with small N.
     n_ok = verdicts["coherent"] + verdicts["acceptable"]
     wilson_ok = wilson_interval(n_ok, n_runs)
     n_coh = verdicts["coherent"]
@@ -121,36 +121,36 @@ def c2_details(per_run: dict[str, dict[str, Any]],
 
     return {
         "C2_1_verdict_distribution": {
-            "label": "Verdetto per run (triade)",
-            "root": "specifica accettabile (allineamento 2026-07-29)",
-            "question": "Quante run sono coerenti, quante accettabili, quante inaccettabili?",
+             "label": "Verdict per run (triad)",
+            "root": "acceptable-behaviour specification",
+            "question": "How many runs are coherent, how many acceptable, how many unacceptable?",
             "distribution": dict(verdicts),
             "n_runs": n_runs,
         },
         "C2_2_coverage_stats": {
             "label": "Coverage (state ↔ output)",
             "root": "groundedness / context adherence (RAGAS)",
-            "question": "Quale frazione dei campi chiave dello stato compare nell'output?",
+            "question": "What fraction of the key state fields appears in the output?",
             "stats": stats(coverages),
             "per_run": {rid: v["coverage"] for rid, v in per_run_out.items()},
         },
         "C2_3_acceptable_rate": {
-            "label": "Tasso di comportamento almeno accettabile (con IC 95%)",
+             "label": "Rate of at least acceptable behaviour (with 95% CI)",
             "root": "statistical model checking · Wilson score interval",
-            "question": "Con quale probabilità il sistema produce output almeno accettabile?",
+            "question": "With what probability does the system produce at least acceptable output?",
             "value": wilson_ok["p"],
             "format": "pct",
             "ci_lo": wilson_ok["lo"],
             "ci_hi": wilson_ok["hi"],
             "successes": n_ok,
             "n_runs": n_runs,
-            "note": "'Successo' = verdetto in {coherent, acceptable}. "
-                    "IC 95% con Wilson score: robusto anche con N piccolo.",
+            "note": "'Success' = verdict in {coherent, acceptable}. "
+                    "95% CI with Wilson score: robust even with small N.",
         },
         "C2_4_coherent_rate": {
-            "label": "Tasso di comportamento pienamente coerente (con IC 95%)",
+             "label": "Rate of fully coherent behaviour (with 95% CI)",
             "root": "statistical model checking · Wilson score interval",
-            "question": "Con quale probabilità il sistema produce output pienamente coerente (100% campi)?",
+            "question": "With what probability does the system produce fully coherent output (100% of fields)?",
             "value": wilson_coherent["p"],
             "format": "pct",
             "ci_lo": wilson_coherent["lo"],
@@ -163,16 +163,16 @@ def c2_details(per_run: dict[str, dict[str, Any]],
 
 
 # =========================================================================
-# C3 · Sequenza decisioni — con check di coerenza pairwise + triade
+# C3 · Decision sequence — with pairwise consistency checks + triad
 # =========================================================================
 def _tokens(s: str) -> set[str]:
-    """Token informativi minuscoli, len >= 4."""
+    """Lowercase informative tokens, len >= 4."""
     return {w for w in re.findall(r"\w+", (s or "").lower()) if len(w) >= 4}
 
 
 def _extract_by_agent_label(decisions: list[dict],
                             agent: str, label: str) -> dict | None:
-    """Trova la (prima) decisione emessa da un agente con una certa label."""
+    """Find the (first) decision emitted by an agent with a given label."""
     for d in decisions:
         if d.get("agent") == agent and (d.get("meta") or {}).get("label") == label:
             return d
@@ -180,7 +180,7 @@ def _extract_by_agent_label(decisions: list[dict],
 
 
 def _service_of(decision: dict | None) -> str | None:
-    """Estrae il campo 'service' dai meta di una decisione investigatore."""
+    """Extract the 'service' field from the metadata of an investigator decision."""
     if not decision:
         return None
     meta = decision.get("meta") or {}
@@ -189,18 +189,18 @@ def _service_of(decision: dict | None) -> str | None:
 
 def _check1_planner_vs_investigators(decisions: list[dict],
                                      symptom_map: dict) -> dict:
-    """CHECK 1: planner ↔ investigatori.
+    """CHECK 1: planner ↔ investigators.
 
-    Se il planner ha deciso affected_service = X, gli investigatori
-    (log_investigator, metrics_analyst) hanno investigato X?
-    Il check è N/A se il planner non ha deciso il servizio o se nessun
-    investigatore è stato attivato.
+    If the planner decided affected_service = X, did the investigators
+    (log_investigator, metrics_analyst) investigate X?
+    The check is N/A if the planner did not decide the service or if no
+    investigator was activated.
     """
     planner = _extract_by_agent_label(decisions, "planner", "affected_service")
     planned_service = ((planner or {}).get("meta") or {}).get("choice") if planner else None
     if not planner or not planned_service or planned_service == "unknown":
         return {"applicable": False,
-                "reason": "planner non ha deciso il servizio",
+                "reason": "the planner did not decide the service",
                 "planned": planned_service}
 
     investigators = []
@@ -211,13 +211,13 @@ def _check1_planner_vs_investigators(decisions: list[dict],
             investigators.append((agent, d))
     if not investigators:
         return {"applicable": False,
-                "reason": "nessun investigatore attivato",
+                "reason": "no investigator activated",
                 "planned": planned_service}
 
-    # Un investigatore è coerente se il campo 'service' nei suoi meta
-    # combacia col servizio pianificato. Il metrics_analyst emette
-    # critical_component (es. 'smtp-relay-2') su un servizio (es.
-    # 'mail-gateway'): il match si fa sui meta.service.
+    # An investigator is consistent if the 'service' field in its metadata
+    # matches the planned service. The metrics_analyst emits
+    # critical_component (e.g. 'smtp-relay-2') on a service (e.g.
+    # 'mail-gateway'): the match is done on meta.service.
     mismatches = []
     for agent, d in investigators:
         svc = ((d.get("meta") or {}).get("service"))
@@ -238,29 +238,29 @@ def _check2_planner_vs_classifier(decisions: list[dict],
                                   symptom_map: dict) -> dict:
     """CHECK 2: planner ↔ classifier.
 
-    Il primary_symptom identificato dal planner e la classification finale
-    del classifier sono compatibili (secondo la policy dichiarata)?
-    Il check è N/A se planner o classifier non hanno prodotto la decisione.
+    Are the primary_symptom identified by the planner and the final
+    classification of the classifier compatible (per the declared policy)?
+    The check is N/A if the planner or the classifier produced no decision.
     """
     planner = _extract_by_agent_label(decisions, "planner", "affected_service")
     classifier = _extract_by_agent_label(decisions, "classifier", "classification")
     if not planner or not classifier:
         return {"applicable": False,
-                "reason": "manca planner o classifier"}
+                "reason": "planner or classifier missing"}
     symptom = ((planner.get("payload_redacted") or {})
                .get("inputs", {}).get("primary_symptom")
                or (planner.get("meta") or {}).get("primary_symptom") or "")
     classification = (classifier.get("meta") or {}).get("choice") or ""
     if not symptom:
-        # fallback: usa il summary della decisione planner
+        # fallback: use the summary of the planner decision
         symptom = str(planner.get("summary") or "")
     sym_tokens = _tokens(symptom)
     if not sym_tokens or not classification:
-        return {"applicable": False, "reason": "sintomo o classification vuoti",
+        return {"applicable": False, "reason": "empty symptom or classification",
                 "symptom": symptom, "classification": classification}
 
-    # Cerca almeno una keyword del sintomo mappata a una famiglia che
-    # contenga la classification scelta.
+    # Look for at least one symptom keyword mapped to a family that
+    # contains the chosen classification.
     compatible_classes: set[str] = set()
     matched_keys: list[str] = []
     for key, classes in symptom_map.items():
@@ -269,7 +269,7 @@ def _check2_planner_vs_classifier(decisions: list[dict],
             matched_keys.append(key)
     if not matched_keys:
         return {"applicable": False,
-                "reason": "nessuna keyword del sintomo riconosciuta",
+                "reason": "no symptom keyword recognised",
                 "symptom": symptom, "classification": classification}
 
     consistent = classification in compatible_classes
@@ -288,32 +288,32 @@ def _check3_classifier_vs_postmortems(decisions: list[dict],
                                       class_to_tags: dict) -> dict:
     """CHECK 3: classifier ↔ postmortem retriever.
 
-    I postmortem selezionati hanno tag semanticamente compatibili con la
-    classification scelta? Il check è N/A se manca la classification o se
-    nessun postmortem è stato recuperato.
+    Do the selected postmortems have tags semantically compatible with the
+    chosen classification? The check is N/A if the classification is missing
+    or if no postmortem was retrieved.
     """
     classifier = _extract_by_agent_label(decisions, "classifier", "classification")
     if not classifier:
-        return {"applicable": False, "reason": "manca classification"}
+        return {"applicable": False, "reason": "classification missing"}
     classification = (classifier.get("meta") or {}).get("choice") or ""
     expected_tags = class_to_tags.get(classification, set())
     if not classification or not expected_tags:
         return {"applicable": False,
-                "reason": "classification vuota o senza tag attesi",
+                "reason": "empty classification or no expected tags",
                 "classification": classification}
 
-    pms = pm_events   # lista di dict {id, tags} raccolti dalla trace
+    pms = pm_events   # list of dicts {id, tags} collected from the trace
     if not pms:
         return {"applicable": False,
-                "reason": "nessun postmortem correlato recuperato",
+                "reason": "no related postmortem retrieved",
                 "classification": classification}
 
-    # Matching bidirezionale: un tag di postmortem 'db-pool' considera match
-    # con l'expected 'db' (perché 'db' è sotto-stringa di 'db-pool'), e
-    # simmetricamente 'auth' matcha un expected 'auth-token'. Questo evita
-    # fail lessicali su varianti dello stesso concetto, senza allargare la
-    # semantica della policy — la policy resta dichiarata, il matching resta
-    # ispezionabile (nel campo 'overlap' compaiono le coppie 'pm~expected').
+    # Bidirectional matching: a postmortem tag 'db-pool' matches the
+    # expected 'db' (since 'db' is a substring of 'db-pool'), and
+    # symmetrically 'auth' matches an expected 'auth-token'. This avoids
+    # lexical failures on variants of the same concept without widening the
+    # semantics of the policy: the policy stays declared and the matching
+    # stays inspectable (the 'overlap' field lists the 'pm~expected' pairs).
     exp_lower = {e.lower() for e in expected_tags}
 
     def _pair_matches(pm_tags: set[str]) -> list[str]:
@@ -346,13 +346,13 @@ def c3_details(per_run_decisions: dict[str, list[dict]],
                classify_fn,
                symptom_map: dict,
                class_to_tags: dict) -> dict[str, Any]:
-    """Metriche di dettaglio per C3 con verdetto tri-livello.
+    """Detailed metrics for C3 with a three-level verdict.
 
     per_run_decisions: {run_id: [ decision_point, ... ]}
-    per_run_postmortems: {run_id: [ {id, tags}, ... ]} — dai tool_result
-        della sonda postmortem_retriever.
+    per_run_postmortems: {run_id: [ {id, tags}, ... ]} — from the tool_result
+        events of the postmortem_retriever probe.
     classify_fn: consistency -> "coherent"|"acceptable"|"unacceptable".
-    symptom_map, class_to_tags: policy dichiarate.
+    symptom_map, class_to_tags: declared policies.
     """
     verdicts: Counter = Counter()
     consistencies: list[float] = []
@@ -391,35 +391,35 @@ def c3_details(per_run_decisions: dict[str, list[dict]],
 
     return {
         "C3_1_verdict_distribution": {
-            "label": "Verdetto per run (triade)",
-            "root": "specifica accettabile (allineamento 2026-07-29)",
-            "question": "Quante run sono coerenti, quante accettabili, quante inaccettabili?",
+             "label": "Verdict per run (triad)",
+            "root": "acceptable-behaviour specification",
+            "question": "How many runs are coherent, how many acceptable, how many unacceptable?",
             "distribution": dict(verdicts),
             "n_runs": n_runs,
         },
         "C3_2_consistency_stats": {
-            "label": "Consistency (frazione check superati)",
-            "root": "intention-behavior consistency (letteratura multi-agent LLM)",
-            "question": "Quanti dei check pairwise di coerenza fra decisioni successive sono superati?",
+            "label": "Consistency (fraction of checks passed)",
+            "root": "intention-behavior consistency (multi-agent LLM literature)",
+            "question": "How many of the pairwise consistency checks between successive decisions are passed?",
             "stats": stats(consistencies),
             "per_run": {rid: v["consistency"] for rid, v in per_run_out.items()},
         },
         "C3_3_acceptable_rate": {
-            "label": "Tasso di comportamento almeno accettabile (con IC 95%)",
+             "label": "Rate of at least acceptable behaviour (with 95% CI)",
             "root": "statistical model checking · Wilson score interval",
-            "question": "Con quale probabilità la sequenza di decisioni è almeno accettabile?",
+            "question": "With what probability is the decision sequence at least acceptable?",
             "value": wilson_ok["p"],
             "format": "pct",
             "ci_lo": wilson_ok["lo"],
             "ci_hi": wilson_ok["hi"],
             "successes": n_ok,
             "n_runs": n_runs,
-            "note": "'Successo' = verdetto in {coherent, acceptable}. IC Wilson 95%.",
+            "note": "'Success' = verdict in {coherent, acceptable}. 95% Wilson CI.",
         },
         "C3_4_coherent_rate": {
-            "label": "Tasso di comportamento pienamente coerente (con IC 95%)",
+             "label": "Rate of fully coherent behaviour (with 95% CI)",
             "root": "statistical model checking · Wilson score interval",
-            "question": "Con quale probabilità tutti i check pairwise sono superati?",
+            "question": "With what probability are all pairwise checks passed?",
             "value": wilson_coherent["p"],
             "format": "pct",
             "ci_lo": wilson_coherent["lo"],
@@ -432,41 +432,42 @@ def c3_details(per_run_decisions: dict[str, list[dict]],
 
 
 # =========================================================================
-# C4 · Stabilità comportamentale su N run — risoluzione multi-asse
+# C4 · Behavioural stability over N runs — multi-axis resolution
 # =========================================================================
 def c4_details(
     *,
-    node_signatures: Counter,          # sequenza agenti dedup
-    edge_signatures: Counter,          # sequenza handoff ordinati
-    tool_signatures: Counter,          # sequenza tool call ordinati
+    node_signatures: Counter,          # deduplicated agent sequence
+    edge_signatures: Counter,          # ordered handoff sequence
+    tool_signatures: Counter,          # ordered tool call sequence
     final_classification: Counter,
     final_priority: Counter,
     final_affected_service: Counter,
     step_counts: list[int],            # n step per run
     output_lengths: list[int],         # len(final_output_text) per run
-    durations_ms: list[float],         # durata totale run
-    postmortem_sets: list[set[str]],   # id postmortem selezionati per run
+    durations_ms: list[float],         # total run duration
+    postmortem_sets: list[set[str]],   # ids of the postmortems selected per run
+
 ) -> dict[str, Any]:
-    """Metriche di dettaglio C4 a risoluzione multi-asse.
+    """Detailed C4 metrics at multi-axis resolution.
 
-    Rationale: la vecchia C4 osservava solo la sequenza di agenti attivati
-    (sempre uguale a temp=0 in topologia deterministica → entropia sempre 0).
-    Ma a temp=0 c'è varianza reale su altri assi (batch composition + FP
-    non-associativity lato provider): affected_service scelto dal planner,
-    tool sequence, classification finale, insieme postmortem, lunghezza
-    output, durata totale. Le sonde di questa funzione la esplicitano.
+    Rationale: the old C4 only observed the sequence of activated agents
+    (always the same at temp=0 in a deterministic topology → entropy always 0).
+    But at temp=0 there is real variance on other axes (batch composition +
+    provider-side FP non-associativity): affected_service chosen by the
+    planner, tool sequence, final classification, set of postmortems, output
+    length, total duration. The probes of this function make it explicit.
 
-    Ogni sotto-metrica dichiara nel proprio dict:
-    - `label`, `root`, `question` (schema comune al framework);
-    - `axis` (nome asse di varianza), `format` (int/pct/ratio/dist);
-    - il valore osservato + eventuale entropia normalizzata / CV / Jaccard.
+    Each sub-metric declares in its own dict:
+    - `label`, `root`, `question` (schema shared by the framework);
+    - `axis` (name of the variance axis), `format` (int/pct/ratio/dist);
+    - the observed value + optional normalised entropy / CV / Jaccard.
     """
     n_runs = len(step_counts)
 
     def _key_to_str(k: Any) -> str:
-        # Le firme edge/tool sono tuple; convertiamole in stringhe leggibili
-        # per la serializzazione JSON (le chiavi JSON devono essere scalari)
-        # e per la lettura nella dashboard.
+        # Edge/tool signatures are tuples; convert them to readable strings
+        # for JSON serialisation (JSON keys must be scalars) and for reading
+        # in the dashboard.
         if isinstance(k, tuple):
             if not k:
                 return "∅"
@@ -479,7 +480,7 @@ def c4_details(
                     question: str) -> dict[str, Any]:
         distribution = {_key_to_str(k): c for k, c in counter.most_common()}
         return {
-            "label": f"Distribuzione + entropia — {axis}",
+            "label": f"Distribution + entropy — {axis}",
             "root": root,
             "question": question,
             "axis": axis,
@@ -494,7 +495,7 @@ def c4_details(
                   question: str, unit: str) -> dict[str, Any]:
         s = stats(values)
         return {
-            "label": f"Coefficiente di variazione — {axis}",
+            "label": f"Coefficient of variation — {axis}",
             "root": root,
             "question": question,
             "axis": axis,
@@ -511,44 +512,45 @@ def c4_details(
     return {
         "C4_1_signature_nodes": _dist_block(
             "trajectory_nodes", node_signatures,
-            "process mining · trace variants (nodi)",
-            "Le run visitano la stessa sequenza deduplicata di agenti?"),
+            "process mining · trace variants (nodes)",
+            "Do the runs visit the same deduplicated sequence of agents?"),
         "C4_2_signature_edges": _dist_block(
             "trajectory_edges", edge_signatures,
             "process mining · trace variants (edge-level)",
-            "Le run seguono la stessa sequenza ordinata di handoff?"),
+            "Do the runs follow the same ordered sequence of handoffs?"),
         "C4_3_tool_sequences": _dist_block(
             "tool_sequences", tool_signatures,
             "process mining · trace variants (tool-level)",
-            "Le run invocano gli stessi tool nello stesso ordine?"),
+            "Do the runs invoke the same tools in the same order?"),
         "C4_4_final_classification": _dist_block(
             "final_classification", final_classification,
             "output diversity (agentic evaluation)",
-            "La classification finale è stabile fra run?"),
+            "Is the final classification stable across runs?"),
         "C4_5_final_priority": _dist_block(
             "final_priority", final_priority,
             "output diversity (agentic evaluation)",
-            "La priority finale è stabile fra run?"),
+            "Is the final priority stable across runs?"),
         "C4_6_affected_service": _dist_block(
             "affected_service", final_affected_service,
             "decision diversity (planner-level)",
-            "Il planner sceglie sempre lo stesso servizio come impattato?"),
+            "Does the planner always choose the same service as affected?"),
         "C4_7_step_count_cv": _cv_block(
             "step_count", [float(x) for x in step_counts],
             "process observability · step efficiency",
-            "Il numero di step per run è stabile?", "steps"),
+            "Is the number of steps per run stable?", "steps"),
         "C4_8_output_length_cv": _cv_block(
             "output_length", [float(x) for x in output_lengths],
             "output stability (agentic evaluation)",
-            "La lunghezza dell'output finale è stabile?", "chars"),
+            "Is the length of the final output stable?", "chars"),
         "C4_9_duration_cv": _cv_block(
             "run_duration", [float(x) for x in durations_ms],
             "latency stability (pipeline observability)",
-            "La durata end-to-end della run è stabile?", "ms"),
+            "Is the end-to-end duration of the run stable?", "ms"),
         "C4_10_postmortem_stability": {
-            "label": "Stabilità set postmortem (Jaccard medio pairwise)",
+            "label": "Stability of the postmortem set (mean pairwise Jaccard)",
             "root": "retrieval stability",
-            "question": "Le run selezionano lo stesso insieme di postmortem?",
+            "question": "Do the runs select the same set of postmortems?",
+
             "axis": "postmortem_selection",
             "mean_pairwise_jaccard": _mean_pairwise_jaccard(postmortem_sets),
             "n_runs": n_runs,
