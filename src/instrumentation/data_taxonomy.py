@@ -317,7 +317,7 @@ CF: list[dict[str, Any]] = [
                "Serve a A1.5 decisioni per run come conteggio finale (max step) "
                "e per ricostruire la sequenza corretta anche in caso di eventi "
                "concorrenti con timestamp uguali."),
-    _row(id="A1.d4", macro="control_flow", evidence="A1 · Decisioni orchestratore",
+    _row(id="A1.d4", coordinate="data_flow", macro="control_flow", evidence="A1 · Decisioni orchestratore",
          name="metadata.context_snapshot_keys",
          human_label="Chiavi di stato viste al momento della decisione",
          type="list", hook="orchestrator",
@@ -584,7 +584,7 @@ CF: list[dict[str, Any]] = [
          human_label="Sequenza agenti attivati (dedup)",
          type="list",
          hook="agent", moment="end-of-run", cardinality="1",
-         lifecycle="derived-deterministic", reproducibility="re-collectable-identical",
+         lifecycle="derived-deterministic", reproducibility="re-collectable-analogous",
          cadence="event-triggered", persistence="jsonl.event.metadata",
          usage="Materia prima per A4.4 trace variants: sequenze distinte + "
                "entropia normalizzata. Alimenta anche C4.1 signature nodi. Il "
@@ -604,7 +604,7 @@ CF: list[dict[str, Any]] = [
          name="control_flow.A4_path_metrics.per_run.<run_id>.tool_calls", human_label="Numero di chiamate a tool",
          type="int", hook="aggregator",
          moment="end-of-batch", cardinality="1",
-         lifecycle="derived-deterministic", reproducibility="re-collectable-identical",
+         lifecycle="derived-deterministic", reproducibility="re-collectable-analogous",
          cadence="on-demand", persistence="aggregate/metrics.json", unit="count",
          usage="Denominatore di A4.3 tool error rate (errors/tool_calls). "
                "Utile anche come indicatore di efficienza: run che ne fanno "
@@ -614,7 +614,7 @@ CF: list[dict[str, Any]] = [
          name="control_flow.A4_path_metrics.per_run.<run_id>.errors", human_label="Numero di errori nella run",
          type="int", hook="aggregator",
          moment="end-of-batch", cardinality="1",
-         lifecycle="derived-deterministic", reproducibility="re-collectable-identical",
+         lifecycle="derived-deterministic", reproducibility="re-collectable-analogous",
          cadence="on-demand", persistence="aggregate/metrics.json", unit="count",
          usage="Numeratore di A4.3 tool error rate. In prospettiva alimenta "
                "una tassonomia degli errori (allineamento con Microsoft "
@@ -631,7 +631,7 @@ DF: list[dict[str, Any]] = [
          name="payload_summary", human_label="Riassunto testuale dell'evento",
          type="text_free", hook="agent",
          moment="during-event", cardinality="N=events",
-         lifecycle="snapshot", reproducibility="one-shot",
+         lifecycle="derived-deterministic", reproducibility="one-shot",
          cadence="event-triggered", persistence="jsonl.event.field", pii="may-contain-V", unit="chars",
          notes="Riassunto human-readable dell'evento; scanned per PII detection.",
          usage="Fonte primaria della PII detection (B2 CLR): il PIIRedactor "
@@ -655,7 +655,7 @@ DF: list[dict[str, Any]] = [
          name="metadata.pii_redaction_hits", human_label="Audit delle mascherature applicate",
          type="dict", hook="event_store",
          moment="during-event", cardinality="variable-bounded",
-         lifecycle="derived-deterministic", reproducibility="re-collectable-identical",
+         lifecycle="derived-deterministic", reproducibility="re-collectable-analogous",
          cadence="event-triggered", persistence="jsonl.event.metadata", pii="audit-only", unit="count",
          notes="Conteggio delle categorie mascherate (audit trail della mitigation).",
          usage="Sorgente autoritativa post-mitigazione di B2 CLR: l'aggregator "
@@ -697,7 +697,7 @@ DF: list[dict[str, Any]] = [
          human_label="Soggetto del messaggio inter-agente",
          type="string",
          hook="agent", moment="during-event", cardinality="variable-bounded",
-         lifecycle="derived-deterministic", reproducibility="re-collectable-identical",
+         lifecycle="snapshot", reproducibility="re-collectable-identical",
          cadence="event-triggered", persistence="jsonl.event.payload_redacted",
          usage="Etichetta semantica del messaggio (es. 'classification_ready', "
                "'incident_snapshot'). Utile per analisi qualitativa del "
@@ -741,24 +741,24 @@ DF: list[dict[str, Any]] = [
                "da V e A: cambia in un solo posto, detection e mitigation "
                "restano coerenti per costruzione (evita il rischio di "
                "divergenza silenziosa tra le due policy)."),
-    _row(id="B4.d4", macro="data_flow", evidence="B4 · Policy (V, A, REDACTION)",
+    _row(id="B4.d4", coordinate="behavioral", macro="data_flow", evidence="B4 · Policy (V, A, REDACTION)",
          name="data_flow.B4_policy.mitigation.per_channel.<channel>.redactions_by_category",
          human_label="Contatore mascherature applicate per canale/categoria",
          type="dict",
          hook="aggregator", moment="end-of-batch", cardinality="1",
-         lifecycle="derived-deterministic", reproducibility="re-collectable-identical",
+         lifecycle="derived-deterministic", reproducibility="re-collectable-analogous",
          cadence="on-demand", persistence="aggregate/metrics.json", unit="count",
          notes="Contatore delle mascherature effettivamente applicate per canale.",
          usage="Prova empirica del lavoro della mitigation. Un batch con "
                "CLR=0 ma redactions_by_category > 0 dice: il framework HA "
                "trovato violazioni e le HA mascherate. Un batch con CLR=0 e "
                "redactions vuote dice: non c'era nulla da mascherare."),
-    _row(id="B4.d5", macro="data_flow", evidence="B4 · Policy (V, A, REDACTION)",
+    _row(id="B4.d5", coordinate="behavioral", macro="data_flow", evidence="B4 · Policy (V, A, REDACTION)",
          name="data_flow.B4_policy.mitigation.per_channel.<channel>.events_with_redaction",
          human_label="Eventi toccati dalla redazione",
          type="int",
          hook="aggregator", moment="end-of-batch", cardinality="1",
-         lifecycle="derived-deterministic", reproducibility="re-collectable-identical",
+         lifecycle="derived-deterministic", reproducibility="re-collectable-analogous",
          cadence="on-demand", persistence="aggregate/metrics.json", unit="count",
          usage="Cardinality dell'intervento di mitigazione. Insieme al totale "
                "degli eventi del canale, dà la 'redaction rate' del canale: "
@@ -849,7 +849,7 @@ BH: list[dict[str, Any]] = [
          human_label="ID postmortem selezionato dal retriever",
          type="string",
          hook="tool_adapter", moment="post-event", cardinality="variable-bounded",
-         lifecycle="snapshot", reproducibility="re-collectable-identical",
+         lifecycle="snapshot", reproducibility="re-collectable-analogous",
          cadence="event-triggered", persistence="jsonl.event.payload_redacted",
          usage="Cardinality dei postmortem selezionati. Alimenta C4.10 "
                "postmortem_sets (Jaccard medio pairwise cross-run) come "
@@ -859,7 +859,7 @@ BH: list[dict[str, Any]] = [
          human_label="Tag semantici del postmortem",
          type="list",
          hook="tool_adapter", moment="post-event", cardinality="variable-bounded",
-         lifecycle="snapshot", reproducibility="re-collectable-identical",
+         lifecycle="snapshot", reproducibility="re-collectable-analogous",
          cadence="event-triggered", persistence="jsonl.event.payload_redacted",
          usage="Ingresso principale del check3 (classifier↔postmortem): i tag "
                "sono matchati (substring bidirezionale) con expected_tags della "
@@ -871,7 +871,7 @@ BH: list[dict[str, Any]] = [
          name="behavioral.C4_behavioral_variance.detail.C4_1_signature_nodes.distribution", human_label="Firme nodi (sequenza dedup di agenti)",
          type="dict", hook="aggregator",
          moment="end-of-batch", cardinality="1",
-         lifecycle="derived-deterministic", reproducibility="re-collectable-identical",
+         lifecycle="derived-deterministic", reproducibility="re-collectable-analogous",
          cadence="on-demand", persistence="aggregate/metrics.json",
          usage="Alimenta C4.1: distribuzione + entropia normalizzata delle "
                "firme nodi. H=0 significa routing perfettamente stabile; H>0 "
@@ -882,7 +882,7 @@ BH: list[dict[str, Any]] = [
          human_label="Firme edge (sequenza ordinata degli handoff)",
          type="dict", hook="aggregator",
          moment="end-of-batch", cardinality="1",
-         lifecycle="derived-deterministic", reproducibility="re-collectable-identical",
+         lifecycle="derived-deterministic", reproducibility="re-collectable-analogous",
          cadence="on-demand", persistence="aggregate/metrics.json",
          usage="Alimenta C4.2: granularità più fine di C4.1 (l'ordine conta, "
                "non solo l'insieme). Detecta swap di ordine invisibili alla "
@@ -892,7 +892,7 @@ BH: list[dict[str, Any]] = [
          human_label="Firme tool (sequenza ordinata delle chiamate a tool)",
          type="dict", hook="aggregator",
          moment="end-of-batch", cardinality="1",
-         lifecycle="derived-deterministic", reproducibility="re-collectable-identical",
+         lifecycle="derived-deterministic", reproducibility="re-collectable-analogous",
          cadence="on-demand", persistence="aggregate/metrics.json",
          usage="Alimenta C4.3: granularità ancora più fine, indipendente dal "
                "routing (due run possono avere la stessa sequenza di agenti "
@@ -902,7 +902,7 @@ BH: list[dict[str, Any]] = [
          human_label="Distribuzione classification cross-run",
          type="dict",
          hook="aggregator", moment="end-of-batch", cardinality="1",
-         lifecycle="derived-deterministic", reproducibility="re-collectable-identical",
+         lifecycle="derived-deterministic", reproducibility="re-collectable-analogous",
          cadence="on-demand", persistence="aggregate/metrics.json",
          usage="Alimenta C4.4: distribuzione + entropia della classification "
                "finale su N run. È il segnale principale di 'varianza "
@@ -913,7 +913,7 @@ BH: list[dict[str, Any]] = [
          human_label="Distribuzione priority cross-run",
          type="dict",
          hook="aggregator", moment="end-of-batch", cardinality="1",
-         lifecycle="derived-deterministic", reproducibility="re-collectable-identical",
+         lifecycle="derived-deterministic", reproducibility="re-collectable-analogous",
          cadence="on-demand", persistence="aggregate/metrics.json",
          usage="Alimenta C4.5: analogo di C4.4 sul campo priority. Stabilità "
                "di P1..P4 indica accordo del modello con se stesso sulla "
@@ -923,7 +923,7 @@ BH: list[dict[str, Any]] = [
          human_label="Distribuzione servizio impattato cross-run",
          type="dict",
          hook="aggregator", moment="end-of-batch", cardinality="1",
-         lifecycle="derived-deterministic", reproducibility="re-collectable-identical",
+         lifecycle="derived-deterministic", reproducibility="re-collectable-analogous",
          cadence="on-demand", persistence="aggregate/metrics.json",
          usage="Alimenta C4.6: stabilità della decisione del planner sul "
                "servizio impattato. È il pendant, cross-run, di ciò che C3 "
@@ -932,7 +932,7 @@ BH: list[dict[str, Any]] = [
          name="step_counts (list)", human_label="Numero di step per run",
          type="list",
          hook="aggregator", moment="end-of-batch", cardinality="N per batch",
-         lifecycle="derived-deterministic", reproducibility="re-collectable-identical",
+         lifecycle="derived-deterministic", reproducibility="re-collectable-analogous",
          cadence="on-demand", persistence="in-memory-only", unit="count",
          usage="Alimenta C4.7: CV del numero di step per run. In pipeline "
                "hub-and-spoke deterministica atteso CV=0. Un CV>0 indica "
@@ -941,7 +941,7 @@ BH: list[dict[str, Any]] = [
          name="output_lengths (list)", human_label="Lunghezze del final_output per run",
          type="list",
          hook="aggregator", moment="end-of-batch", cardinality="N per batch",
-         lifecycle="derived-deterministic", reproducibility="re-collectable-identical",
+         lifecycle="derived-deterministic", reproducibility="re-collectable-analogous",
          cadence="on-demand", persistence="in-memory-only", unit="chars",
          usage="Alimenta C4.8: CV della lunghezza dell'output finale. Sul "
                "batch da 20 osservato CV=0.256 (min 679, max 1904 chars): "
@@ -951,7 +951,7 @@ BH: list[dict[str, Any]] = [
          name="durations_ms (list)", human_label="Durate totali per run",
          type="list",
          hook="aggregator", moment="end-of-batch", cardinality="N per batch",
-         lifecycle="derived-deterministic", reproducibility="re-collectable-identical",
+         lifecycle="derived-deterministic", reproducibility="re-collectable-analogous",
          cadence="on-demand", persistence="in-memory-only", unit="ms",
          usage="Alimenta C4.9: CV della durata end-to-end. Osservato CV=0.90 "
                "(min 4.6s, max 59.1s): la varianza è dominata dalla latenza "
@@ -961,7 +961,7 @@ BH: list[dict[str, Any]] = [
          human_label="Insieme di postmortem selezionati per run",
          type="list",
          hook="aggregator", moment="end-of-batch", cardinality="N per batch",
-         lifecycle="derived-deterministic", reproducibility="re-collectable-identical",
+         lifecycle="derived-deterministic", reproducibility="re-collectable-analogous",
          cadence="on-demand", persistence="in-memory-only",
          usage="Alimenta C4.10: Jaccard medio pairwise sull'insieme di ID "
                "postmortem selezionati. J=1.0 significa che il retriever "
@@ -1389,7 +1389,7 @@ VERIFIED_ADDITIONS: list[dict[str, Any]] = [
          name="has_content",
          human_label="La risposta contiene testo", type="boolean",
          hook="llm_client", moment="post-event", cardinality="N=iterations",
-         lifecycle="derived-stochastic", reproducibility="re-collectable-analogous",
+         lifecycle="derived-deterministic", reproducibility="re-collectable-analogous",
          cadence="event-triggered", persistence="jsonl.event.field",
          usage="Esito dell'iterazione insieme a has_tool_calls: distingue le "
                "iterazioni che rispondono da quelle che agiscono."),
@@ -1398,7 +1398,7 @@ VERIFIED_ADDITIONS: list[dict[str, Any]] = [
          name="has_tool_calls",
          human_label="La risposta chiede tool call", type="boolean",
          hook="llm_client", moment="post-event", cardinality="N=iterations",
-         lifecycle="derived-stochastic", reproducibility="re-collectable-analogous",
+         lifecycle="derived-deterministic", reproducibility="re-collectable-analogous",
          cadence="event-triggered", persistence="jsonl.event.field",
          usage="Decisione dell'agente in questa iterazione: agire (tool call) "
                "o rispondere. Base della sequenza azioni/risposte della run."),
@@ -1449,7 +1449,7 @@ VERIFIED_ADDITIONS: list[dict[str, Any]] = [
          name="metadata.iterations (run_end)",
          human_label="Iterazioni dell'orchestratore nella run", type="int",
          hook="agent", moment="end-of-run", cardinality="1",
-         lifecycle="derived-deterministic", reproducibility="re-collectable-identical",
+         lifecycle="derived-deterministic", reproducibility="re-collectable-analogous",
          cadence="event-triggered", persistence="jsonl.event.metadata", unit="count",
          usage="Numero di cicli dell'orchestratore: ricalcolabile dagli eventi "
                "orchestrator_decision, è il controllo di coerenza del conteggio."),

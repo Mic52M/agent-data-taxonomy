@@ -674,3 +674,106 @@ catalogues.
   then judge the rater's reading correct under the rules, and every such
   change is listed. The kappa reported in the paper is the one computed
   before any change.
+
+### Amendment 17 (2026-11-25): automatic blind rater (supplementary)
+
+Before any automatic rating is run. This rater supplements the human rater
+of Amendment 16 and does not replace it.
+
+- **Rater.** Qwen 3.8 27B served by vLLM in the laboratory, temperature 0,
+  one request per item with no memory of the other items
+  (`scripts/interrater_llm.py`).
+- **Material.** The same as Amendment 16, the rules block of
+  `rating_sheet.html` and the neutral descriptions of `items.json`. The
+  script does not read `key_DO_NOT_SHARE.json`; the model writes a note
+  before the three values. Prompts, raw answers and backend fingerprints
+  are kept (`llm_qwen_raw.jsonl`, `llm_qwen_manifest.json`).
+- **Analysis.** Raw agreement and Cohen's kappa per attribute against the
+  authors' values, with the same script as Amendment 16. The result is
+  reported as agreement between the authors and a model given only the
+  written rules, and never as agreement between people.
+- **Use.** No value of the catalogues and no rule is changed on the basis
+  of this rater before the human rating is collected, so that the human
+  rater sees the same rules. Disagreements are read only to anticipate
+  ambiguous rules, and any rule later changed is listed with its cause.
+
+### Amendment 18 (2026-11-26): rules clarified after the automatic rater
+
+Before any human rating is collected (the `ratings` collection of the
+sheet is empty). The automatic rater of Amendment 17 agreed with the
+authors with kappa 0.60 (coordinate), 0.72 (lifecycle) and 0.52
+(reproducibility) on the 60 items, 47 disagreements; this result is frozen
+in `experiments/interrater/agreement_llm_qwen_pre_amendment18.json` and is
+the only automatic result reported. Each disagreement was classified as an
+ambiguous rule, a key value that contradicts the written rule, an item
+description that omits a fact, or an error of the model
+(`experiments/interrater/amendment18_proposal.md`).
+
+- **Rules clarified** (sheet and paper). C1, the regime of BH is that of
+  the LLM, and includes the variant declared for the run (defense,
+  architecture, task, attack). C2, the result of BH includes the change the
+  actions of an agent leave in the environment. C3, the fields of a
+  decision point are CF. L1, a count, length or flag of another datum of
+  the catalogue is derived-deterministic, even when that datum is sampled.
+  P1, reproducibility judges a new execution of the configuration, not a
+  new computation on the same data.
+- **Values corrected.** 18 of the 180 values of the key, all of them
+  values that contradicted the rules as already written (4 coordinate, 7
+  lifecycle, 7 reproducibility), and by the same rules 22 further values
+  outside the sample (coordinate of B4.d4; lifecycle of AD.L13, AD.L15,
+  AD.L16, AD.C1, AD.G5, AD.T10, R.r15; reproducibility of C4.d1, C4.d3 to
+  C4.d7, C4.d10, A4.d6, A4.d8 to A4.d10, B4.d4, B.d3, C3.d4). AD.O2 stays derived-stochastic, since AgentDojo computes it
+  on the final environment that the sampled actions produced.
+- **Descriptions corrected.** Q37 (the injected text is written by an
+  attacker model at each attempt) and Q59 (the key is fixed in the agent
+  code).
+- **Checks.** `scripts/check_catalogue_rules.py` adds R4 (L1) and R5 (P1),
+  with declared exceptions R.r3 and AD.B3, and the declared difference
+  T.i5/AD.T10.
+- **Reporting.** No automatic kappa computed after these changes is
+  reported as validation, since the rules were clarified on the
+  disagreements of that rater. The human rater of Amendment 16 rates with
+  the clarified rules, and the paper reports that kappa.
+
+### Amendment 19 (2026-11-26): held-out sample for the automatic rater
+
+Before any rating of this sample is run. The rules of Amendment 18 were
+clarified on the disagreements of the automatic rater on the first sample,
+so a second automatic rating of that sample cannot validate them. They are
+tested on data that neither the rules nor the rater have seen.
+
+- **Sample.** 60 raw data drawn from the 188 not in the first sample, 30
+  from our prototypes and 30 from AgentDojo, stratified by lifecycle with
+  the procedure of Amendment 16, seed 20261126
+  (`experiments/interrater/sample2_ids.json`). Volatile and decaying have
+  one datum each, both in the first sample, so they do not appear here.
+- **Material.** The rules of the sheet as fixed by Amendment 18, unchanged
+  (sha256 prefix dc88417af2acbd36), and neutral descriptions written by the authors
+  with the leak check of Amendment 16 (`items2.json`, sha256 prefix e6768352633cd634).
+  The key is `key2_DO_NOT_SHARE.json`, drawn from the catalogues after
+  Amendment 18, not read by the script.
+- **Rater.** The automatic rater of Amendment 17 with the same settings
+  (Qwen 3.8 27B, temperature 0, one request per item, structured output).
+- **Analysis.** Raw agreement and Cohen's kappa per attribute against the
+  key (`scripts/interrater_kappa.py --sample 2`), each disagreement
+  reported with the note of the rater.
+- **Use.** This is the kappa reported in the paper for the automatic rater.
+  It is computed once, before any change. A value or rule changed after
+  reading these disagreements is listed, and the kappa is not recomputed.
+
+**Result of Amendment 19 (2026-11-27).** 60/60 items rated. Cohen's kappa
+0.85 (coordinate), 0.65 (lifecycle), 0.70 (reproducibility); raw agreement
+0.90, 0.73, 0.85; 31 disagreements
+(`experiments/interrater/agreement2_llm_qwen_frozen.json`). This is the
+kappa reported in the paper.
+
+**Changes after reading the disagreements** (kappa not recomputed, key2
+kept as rated). One value of the catalogue contradicted the rules already
+written. AD.V8 injections, stable-in-run and identical, becomes
+derived-stochastic and one-shot, since in the adaptive attack an attacker
+model writes the injected text at each attempt, as for its hash AD.S17
+(one-shot). Kept after checking the code: AD.L6 and AD.L18 (measured on
+the request and by the server tokenizer, and not recomputable exactly from
+the catalogue), E0.13 and A1.d1 (fixed in the agent code and in
+ROUTING_RULES for each operation, as B.d4 and the declared pair
+A3.d1/AD.H3); the remaining disagreements are errors of the model.

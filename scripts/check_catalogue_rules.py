@@ -9,9 +9,14 @@ R2 (regola di assegnazione delle coordinate, invarianza fra sistemi): due
 R3 (stesse regole, stesso valore): due dati equivalenti hanno lo stesso
    lifecycle e la stessa reproducibility, salvo una differenza dichiarata
    con il motivo, che dipende da come il sistema produce il dato.
+R4 (lifecycle, chiarimento L1 dell'emendamento 18): un conteggio, una
+   lunghezza o un flag di un altro dato del catalogo (nome n_*, *_len,
+   has_*) non è derived-stochastic, salvo un'eccezione dichiarata.
+R5 (reproducibility, chiarimento P1 dell'emendamento 18): un aggregato fra
+   run (hook aggregator) non è identical, salvo un'eccezione dichiarata.
 
-Esce con codice 1 se R1 o R2 falliscono, o se R3 trova una differenza
-non dichiarata.
+Esce con codice 1 se R1, R2, R4 o R5 falliscono, o se R3 trova una
+differenza non dichiarata.
 """
 from __future__ import annotations
 
@@ -47,7 +52,24 @@ DECLARED = {
                        "(derived-deterministic); in AgentDojo la lista è configurazione (stable-in-run)",
     ("A3.d1", "AD.H3"): "nei prototipi il motivo viene da ROUTING_RULES (identical); "
                         "in AgentDojo dalla chiamata scelta dal coordinatore LLM (analogous)",
+    ("T.i5", "AD.T10"): "in AgentDojo il testo del risultato è nel catalogo (AD.V4), quindi la "
+                        "lunghezza si ricalcola (derived-deterministic); nei prototipi il contenuto "
+                        "MCP non è registrato e la lunghezza è misurata alla cattura (snapshot)",
 }
+
+# Eccezioni dichiarate a R4 e R5, con il motivo.
+R4_EXCEPT = {
+    "R.r3": "reasoning_len è misurato sulla traccia completa, mentre il catalogo ne "
+            "registra solo un estratto troncato (R.r12), da cui non si ricalcola",
+}
+R5_EXCEPT = {
+    "AD.B3": "insieme dei fingerprint del backend, fisso sotto (A4) per tutto il regime",
+}
+
+
+def is_count_of_datum(r: dict) -> bool:
+    n = r["name"].split(".")[-1].split(" ")[0]
+    return n.startswith(("n_", "has_")) or n.endswith("_len")
 
 
 def proto_rows() -> dict[str, dict]:
@@ -73,6 +95,16 @@ def main() -> None:
         if (r["type"] == "text_free" and r["lifecycle"] == "derived-stochastic"
                 and r["reproducibility"] != "one-shot"):
             errors.append(f"R1 {r['id']} {r['name']}: testo generato non one-shot")
+
+    for r in [*P.values(), *A.values()]:
+        if (is_count_of_datum(r) and r["lifecycle"] == "derived-stochastic"
+                and r["id"] not in R4_EXCEPT):
+            errors.append(f"R4 {r['id']} {r['name']}: conteggio di un dato del catalogo, derived-stochastic")
+        if (r["hook"] == "aggregator" and r["reproducibility"] == "re-collectable-identical"
+                and r["id"] not in R5_EXCEPT):
+            errors.append(f"R5 {r['id']} {r['name']}: aggregato fra run marcato identical")
+    for rid, why in {**R4_EXCEPT, **R5_EXCEPT}.items():
+        notes.append(f"R4/R5 eccezione {rid} ({why})")
 
     for p, a in PAIRS:
         rp, ra = P[p], A[a]

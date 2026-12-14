@@ -1,6 +1,7 @@
 """Accordo fra valutatori sul campione cieco (punto debole 3).
 
 Uso:  python3 scripts/interrater_kappa.py <ratings_doc.json> [<ratings_doc.json> ...]
+      python3 scripts/interrater_kappa.py --sample 2 <ratings_doc.json>   # secondo campione (emendamento 19)
 
 Ogni file è un documento `ratings/<id>` della pagina di valutazione,
 esportato con ArtifactData (campo `answers`: qid -> coordinate, lifecycle,
@@ -17,7 +18,7 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-KEY = ROOT / "experiments/interrater/key_DO_NOT_SHARE.json"
+DIR = ROOT / "experiments/interrater"
 ATTRS = ("coordinate", "lifecycle", "reproducibility")
 
 
@@ -32,9 +33,14 @@ def cohen_kappa(a: list[str], b: list[str]) -> float | None:
 
 
 def main() -> None:
-    key = json.loads(KEY.read_text())
+    args = sys.argv[1:]
+    suffix = ""
+    if args[:1] == ["--sample"]:
+        suffix = "" if args[1] == "1" else args[1]
+        args = args[2:]
+    key = json.loads((DIR / f"key{suffix}_DO_NOT_SHARE.json").read_text())
     out = {}
-    for f in sys.argv[1:]:
+    for f in args:
         doc = json.loads(Path(f).read_text())
         answers = doc.get("answers", doc)
         res = {"finished": doc.get("done"), "items_rated": 0}
@@ -57,7 +63,7 @@ def main() -> None:
             r = res[attr]
             print(f"  {attr:16s} n={r['n']:2d}  agreement={r['raw_agreement']}  kappa={r['kappa']}  "
                   f"disagreements={len(r['disagreements'])}")
-    (ROOT / "experiments/interrater/agreement.json").write_text(json.dumps(out, indent=2))
+    (DIR / f"agreement{suffix}.json").write_text(json.dumps(out, indent=2))
 
 
 if __name__ == "__main__":
